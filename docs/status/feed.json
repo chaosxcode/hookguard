@@ -1,34 +1,34 @@
 {
- "generated": "2026-11-30",
+ "generated": "2026-12-07",
  "registry": {
-  "total": 5286,
+  "total": 5301,
   "chains": 21,
   "growthWeek": {
    "from": 486,
-   "to": 5286
+   "to": 5301
   },
   "audited": 57,
   "auditedPct": 1.1,
-  "valueMoving": 3983,
-  "valueMovingPct": 75.3,
-  "valueMovingNoAudit": 3944,
-  "valueMovingNoAuditPct": 74.6,
+  "valueMoving": 3997,
+  "valueMovingPct": 75.4,
+  "valueMovingNoAudit": 3958,
+  "valueMovingNoAuditPct": 74.7,
   "upgradeable": 105,
-  "verifiedSource": 5283,
+  "verifiedSource": 5298,
   "byChain": {
    "base": {
-    "hooks": 1204,
-    "unaudited": 1193,
+    "hooks": 1206,
+    "unaudited": 1195,
     "unauditedPct": 99.1
    },
    "ethereum": {
-    "hooks": 1173,
-    "unaudited": 1156,
+    "hooks": 1174,
+    "unaudited": 1157,
     "unauditedPct": 98.6
    },
    "bnb": {
-    "hooks": 283,
-    "unaudited": 277,
+    "hooks": 284,
+    "unaudited": 278,
     "unauditedPct": 97.9
    },
    "ink": {
@@ -37,8 +37,8 @@
     "unauditedPct": 100.0
    },
    "robinhood": {
-    "hooks": 1326,
-    "unaudited": 1321,
+    "hooks": 1332,
+    "unaudited": 1327,
     "unauditedPct": 99.6
    },
    "xlayer": {
@@ -57,13 +57,13 @@
     "unauditedPct": 99.6
    },
    "avalanche": {
-    "hooks": 74,
-    "unaudited": 74,
+    "hooks": 75,
+    "unaudited": 75,
     "unauditedPct": 100.0
    },
    "arbitrum": {
-    "hooks": 209,
-    "unaudited": 205,
+    "hooks": 211,
+    "unaudited": 207,
     "unauditedPct": 98.1
    },
    "monad": {
@@ -87,14 +87,14 @@
     "unauditedPct": 100.0
    },
    "optimism": {
-    "hooks": 39,
-    "unaudited": 37,
-    "unauditedPct": 94.9
+    "hooks": 40,
+    "unaudited": 38,
+    "unauditedPct": 95.0
    },
    "polygon": {
-    "hooks": 60,
-    "unaudited": 57,
-    "unauditedPct": 95.0
+    "hooks": 61,
+    "unaudited": 58,
+    "unauditedPct": 95.1
    },
    "soneium": {
     "hooks": 12,
@@ -260,7 +260,7 @@
   "label": "external installs",
   "message": "0 of 5",
   "color": "inactive",
-  "searchedAt": "2026-11-30T22:08:52+00:00",
+  "searchedAt": "2026-12-07T22:37:25+00:00",
   "goal": 5,
   "externalInstalls": 0,
   "ownReferences": 0,

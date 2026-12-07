@@ -3813,6 +3813,39 @@
   "critical": false
  },
  {
+  "name": "YieldHook",
+  "address": "0xb17f8f2028325be1ec3e2157e215c4107eae9fec",
+  "chain": "robinhood",
+  "risk": 18,
+  "caps": [
+   "afterInitialize",
+   "beforeAddLiquidity",
+   "afterAddLiquidity",
+   "beforeRemoveLiquidity",
+   "afterRemoveLiquidity",
+   "beforeSwap",
+   "afterSwap",
+   "beforeDonate",
+   "beforeSwapReturnsDelta",
+   "afterSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta, afterSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
   "name": "Rivers LaunchHook",
   "address": "0xcd87186fc4f809241f3e7ff3ca557bb7cc962acc",
   "chain": "robinhood",
@@ -12139,6 +12172,36 @@
   "critical": false
  },
  {
+  "name": "PonsV2MemeHook gen3",
+  "address": "0xb496109611aafb4f4b3792fff19f7bc80e5d65cc",
+  "chain": "robinhood",
+  "risk": 17,
+  "caps": [
+   "beforeInitialize",
+   "afterAddLiquidity",
+   "afterRemoveLiquidity",
+   "beforeSwap",
+   "afterSwap",
+   "beforeSwapReturnsDelta",
+   "afterSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta, afterSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
   "name": "PmavHookQuoted",
   "address": "0xb6d34fabc6dae44af72fbce7fcfbf57f0b5428cc",
   "chain": "robinhood",
@@ -18981,6 +19044,35 @@
   "critical": false
  },
  {
+  "name": "Liquidmint",
+  "address": "0x72a21ba458e1a1b191ac0c4e8eeebe1ea600a2cc",
+  "chain": "robinhood",
+  "risk": 16,
+  "caps": [
+   "beforeInitialize",
+   "beforeRemoveLiquidity",
+   "beforeSwap",
+   "afterSwap",
+   "beforeSwapReturnsDelta",
+   "afterSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta, afterSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
   "name": "SentryStockFeeHookV3",
   "address": "0x730abadbb4f328520e5350f59126fbe1d67f70cc",
   "chain": "robinhood",
@@ -19817,6 +19909,35 @@
  {
   "name": "UnihoodStockHook",
   "address": "0xb52230560f6f44d9293178ad241d1f515cf2a8cc",
+  "chain": "robinhood",
+  "risk": 16,
+  "caps": [
+   "beforeInitialize",
+   "beforeAddLiquidity",
+   "beforeSwap",
+   "afterSwap",
+   "beforeSwapReturnsDelta",
+   "afterSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta, afterSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
+  "name": "HedgeFunV2Hook",
+  "address": "0xb5babc5609de876d56662d066a0b5f63ef90a8cc",
   "chain": "robinhood",
   "risk": 16,
   "caps": [
@@ -24168,6 +24289,34 @@
  {
   "name": "EthTaxHook",
   "address": "0x20d0d1214c25ca05b5d3cf96bc183314750ae0cc",
+  "chain": "ethereum",
+  "risk": 15,
+  "caps": [
+   "beforeInitialize",
+   "beforeSwap",
+   "afterSwap",
+   "beforeSwapReturnsDelta",
+   "afterSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta, afterSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
+  "name": "PrimeHash",
+  "address": "0x22fc32f6abf32ec820207dd6751a9334cee320cc",
   "chain": "ethereum",
   "risk": 15,
   "caps": [
@@ -29991,6 +30140,34 @@
  {
   "name": "LaunchTaxHook",
   "address": "0x687154ae3aee98e96f3b8485f9288a31849860cc",
+  "chain": "robinhood",
+  "risk": 15,
+  "caps": [
+   "beforeInitialize",
+   "beforeSwap",
+   "afterSwap",
+   "beforeSwapReturnsDelta",
+   "afterSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta, afterSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
+  "name": "Callpad",
+  "address": "0x68a61d62372327f67d09c4877b10306c93e1a0cc",
   "chain": "robinhood",
   "risk": 15,
   "caps": [
@@ -54955,6 +55132,33 @@
   "critical": false
  },
  {
+  "name": "WooPPV2Aggregator v1.0",
+  "address": "0x08f1f30bc37ce96ef8370d0cc7f550e3cafc2888",
+  "chain": "arbitrum",
+  "risk": 11,
+  "caps": [
+   "beforeInitialize",
+   "beforeAddLiquidity",
+   "beforeSwap",
+   "beforeSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
   "name": "EulerSwap",
   "address": "0x0b57adf21ad6ee4287178896b5c991a29e0d68a8",
   "chain": "arbitrum",
@@ -55746,6 +55950,33 @@
    "beforeAddLiquidity",
    "beforeSwap",
    "beforeDonate",
+   "beforeSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
+  "name": "WOOFiAggregator v1.0",
+  "address": "0x772d41ff3325b5457be90cd79f0dd5c56be12888",
+  "chain": "arbitrum",
+  "risk": 11,
+  "caps": [
+   "beforeInitialize",
+   "beforeAddLiquidity",
+   "beforeSwap",
    "beforeSwapReturnsDelta"
   ],
   "findings": [
@@ -56699,6 +56930,33 @@
    "beforeInitialize",
    "beforeSwap",
    "afterSwap",
+   "beforeSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
+  "name": "WOOFiAggregator v1.0",
+  "address": "0x77ce1bcb2bcca5fb6677fcd9deb68a7b64c72888",
+  "chain": "avalanche",
+  "risk": 11,
+  "caps": [
+   "beforeInitialize",
+   "beforeAddLiquidity",
+   "beforeSwap",
    "beforeSwapReturnsDelta"
   ],
   "findings": [
@@ -62687,6 +62945,33 @@
   "critical": false
  },
  {
+  "name": "WooPPV2Aggregator v1.0",
+  "address": "0x75340154bf95f1c9f7c57cf71aad9e8d42002888",
+  "chain": "base",
+  "risk": 11,
+  "caps": [
+   "beforeInitialize",
+   "beforeAddLiquidity",
+   "beforeSwap",
+   "beforeSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
   "name": "PhiEthHooks",
   "address": "0x755438ffabc210b14e69d0b082264df09d4de888",
   "chain": "base",
@@ -68224,6 +68509,33 @@
   "critical": false
  },
  {
+  "name": "AerodromeClassicAggregator v1.2",
+  "address": "0xeb9b1163b1eb51b00f53a6b2133430bd42832888",
+  "chain": "base",
+  "risk": 11,
+  "caps": [
+   "beforeInitialize",
+   "beforeAddLiquidity",
+   "beforeSwap",
+   "beforeSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
   "name": "PhiEthHooks",
   "address": "0xed515724f8686e83cabb8544e3c6170151bde888",
   "chain": "base",
@@ -69589,6 +69901,33 @@
  {
   "name": "LaunchSatoHook",
   "address": "0x6e327611a4f3e0aa590d7f14e107318bd9fbe888",
+  "chain": "bnb",
+  "risk": 11,
+  "caps": [
+   "beforeInitialize",
+   "beforeAddLiquidity",
+   "beforeSwap",
+   "beforeSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
+  "name": "WOOFiAggregator v1.0",
+  "address": "0x774791c6557d3ce1fcddc8f29d8a8f5f945c2888",
   "chain": "bnb",
   "risk": 11,
   "caps": [
@@ -75598,6 +75937,33 @@
   "critical": false
  },
  {
+  "name": "WooPPV2Aggregator v1.0",
+  "address": "0x0cb1c425aba82507adb89c067e7646c52fa02888",
+  "chain": "optimism",
+  "risk": 11,
+  "caps": [
+   "beforeInitialize",
+   "beforeAddLiquidity",
+   "beforeSwap",
+   "beforeSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
   "name": "GlueHook",
   "address": "0x0f41715dc432692b66a5adf8dcfef6ac407b20c8",
   "chain": "optimism",
@@ -75633,6 +75999,33 @@
    "beforeInitialize",
    "beforeSwap",
    "afterSwap",
+   "beforeSwapReturnsDelta"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "VALUE_MOVING",
+    "Can alter token deltas via beforeSwapReturnsDelta \u2014 capability behind fee-siphoning/mispricing classes."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": true,
+  "critical": false
+ },
+ {
+  "name": "WooPPV2Aggregator v1.0",
+  "address": "0x007dfd3aa3c72ea427dfe6c655f247a9f9e72888",
+  "chain": "polygon",
+  "risk": 11,
+  "caps": [
+   "beforeInitialize",
+   "beforeAddLiquidity",
+   "beforeSwap",
    "beforeSwapReturnsDelta"
   ],
   "findings": [
@@ -99142,6 +99535,36 @@
   "audited": false,
   "verified": true,
   "valueMoving": true,
+  "critical": false
+ },
+ {
+  "name": "AdaptiveDynamicFeeHookV4",
+  "address": "0x6c13bb6046d162ddc0114f1fdb3612945def1fc0",
+  "chain": "robinhood",
+  "risk": 10,
+  "caps": [
+   "afterInitialize",
+   "beforeAddLiquidity",
+   "afterAddLiquidity",
+   "beforeRemoveLiquidity",
+   "afterRemoveLiquidity",
+   "beforeSwap",
+   "afterSwap"
+  ],
+  "findings": [
+   [
+    "NO_PUBLISHED_AUDIT",
+    "No audit URL in the registry."
+   ],
+   [
+    "DYNAMIC_FEE",
+    "Sets swap fee at runtime; unbounded/manipulable fee logic harms LPs and takers."
+   ]
+  ],
+  "upgradeable": false,
+  "audited": false,
+  "verified": true,
+  "valueMoving": false,
   "critical": false
  },
  {
