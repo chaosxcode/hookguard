@@ -1,34 +1,34 @@
 {
- "generated": "2026-12-07",
+ "generated": "2026-12-15",
  "registry": {
-  "total": 5301,
+  "total": 5318,
   "chains": 21,
   "growthWeek": {
    "from": 486,
-   "to": 5301
+   "to": 5318
   },
   "audited": 57,
   "auditedPct": 1.1,
-  "valueMoving": 3997,
+  "valueMoving": 4010,
   "valueMovingPct": 75.4,
-  "valueMovingNoAudit": 3958,
+  "valueMovingNoAudit": 3971,
   "valueMovingNoAuditPct": 74.7,
   "upgradeable": 105,
-  "verifiedSource": 5298,
+  "verifiedSource": 5315,
   "byChain": {
    "base": {
-    "hooks": 1206,
-    "unaudited": 1195,
+    "hooks": 1211,
+    "unaudited": 1200,
     "unauditedPct": 99.1
    },
    "ethereum": {
-    "hooks": 1174,
-    "unaudited": 1157,
+    "hooks": 1177,
+    "unaudited": 1160,
     "unauditedPct": 98.6
    },
    "bnb": {
-    "hooks": 284,
-    "unaudited": 278,
+    "hooks": 285,
+    "unaudited": 279,
     "unauditedPct": 97.9
    },
    "ink": {
@@ -37,8 +37,8 @@
     "unauditedPct": 100.0
    },
    "robinhood": {
-    "hooks": 1332,
-    "unaudited": 1327,
+    "hooks": 1339,
+    "unaudited": 1334,
     "unauditedPct": 99.6
    },
    "xlayer": {
@@ -47,9 +47,9 @@
     "unauditedPct": 97.1
    },
    "arc": {
-    "hooks": 28,
-    "unaudited": 26,
-    "unauditedPct": 92.9
+    "hooks": 29,
+    "unaudited": 27,
+    "unauditedPct": 93.1
    },
    "unichain": {
     "hooks": 704,
@@ -260,7 +260,7 @@
   "label": "external installs",
   "message": "0 of 5",
   "color": "inactive",
-  "searchedAt": "2026-12-07T22:37:25+00:00",
+  "searchedAt": "2026-12-15T06:19:05+00:00",
   "goal": 5,
   "externalInstalls": 0,
   "ownReferences": 0,
