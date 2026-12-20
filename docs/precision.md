@@ -341,3 +341,15 @@ only when the other side names the pool manager (or a manager-ish reference:
 bodies and to the short auth helpers the rule discovers, and to the JS port.
 `NonManagerGuard.sol` pins it: an `onlyOwner` modifier on a callback is still
 flagged.
+
+### Follow-up: internal helpers are not callbacks
+
+Re-scanning the corpus after the guard corrections surfaced 15 hits that turned
+out to be v4-core's own internal helpers (`beforeInitialize(IHooks self, …)`
+inside a bundled `PoolManager`), attributed to a contract the bundle defines
+above the actual hook. An internal function cannot be called by an attacker, so
+the rule now only considers `external`/`public` callbacks. With that, the
+current corpus (315 contracts) yields **0** `MISSING_POOLMANAGER_GUARD`
+findings, the same as the pre-correction rule on the same corpus - the table
+above was measured on an earlier corpus snapshot and is not being revised, only
+annotated.

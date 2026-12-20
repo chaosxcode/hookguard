@@ -302,6 +302,8 @@ def _analyze_all(path):
         m = fn_impl(c)
         if not m:
             continue
+        if not re.search(r'\b(external|public)\b', m.group(1)):
+            continue                                     # internal helper: not reachable by an attacker
         body = body_of(src, m.end() - 1)
         if guarded(m.group(1), body):
             continue

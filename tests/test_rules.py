@@ -125,6 +125,16 @@ class GuardRule(unittest.TestCase):
                "  }\n}\n")
         self.assertNotIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
 
+    def test_internal_callback_helper_not_flagged(self):
+        # e.g. PoolManager's own internal beforeInitialize helper in a bundle:
+        # an attacker cannot call an internal function, so it is not a callback
+        src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"
+               "contract Q is IHooks {\n"
+               "  mapping(uint256 => bool) seen;\n"
+               "  function beforeSwap(bytes32 k) internal { seen[1] = true; }\n"
+               "}\n")
+        self.assertNotIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
     def test_basehook_mention_without_inheritance_fires(self):
         # importing BaseHook is not inheriting it
         src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"

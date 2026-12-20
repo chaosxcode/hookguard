@@ -215,6 +215,7 @@
         for (const c of CALLBACKS) {
           const m2 = new RegExp('function\\s+' + c + '\\s*\\([^)]*\\)([^;{]*)\\{').exec(src);
           if (!m2) continue;
+          if (!/\b(external|public)\b/.test(m2[1])) continue;   // internal helper: unreachable
           const body = bodyOf(src, m2.index + m2[0].length - 1);
           if (guarded(m2[1], body)) continue;
           if (new RegExp('\\bsuper\\s*\\.\\s*_?' + c + '\\s*\\(').test(body)) continue;
