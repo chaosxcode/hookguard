@@ -206,6 +206,35 @@ contract P is BaseHook {
 """
         self.assertIn("PERMISSIONLESS_ATTACHMENT", rules_of(src))
 
+    def test_bare_toid_mention_does_not_suppress(self):
+        # using PoolIdLibrary without gating anything is not pool validation
+        src = HEAD + PERMS_ALL + """
+contract T is BaseHook {
+    mapping(PoolId => uint256) internal s;
+    constructor(IPoolManager m) BaseHook(m) {}
+    function _beforeSwap(address, PoolKey calldata key, bytes calldata)
+        internal override returns (bytes4, BeforeSwapDelta, uint24) {
+        s[PoolIdLibrary.toId(key)] = 1;
+        return (this.beforeSwap.selector, ZERO, 0);
+    }
+}
+"""
+        self.assertIn("PERMISSIONLESS_ATTACHMENT", rules_of(src))
+
+    def test_allowlist_gate_suppresses(self):
+        src = HEAD + PERMS_ALL + """
+contract A is BaseHook {
+    mapping(PoolId => bool) allowlist;
+    constructor(IPoolManager m) BaseHook(m) {}
+    modifier onlyAllowed(PoolId id) { if (!allowlist[id]) revert NotAllowed(); _; }
+    function _beforeSwap(address, PoolKey calldata key, bytes calldata)
+        internal override onlyAllowed(key.toId()) returns (bytes4, BeforeSwapDelta, uint24) {
+        return (this.beforeSwap.selector, ZERO, 0);
+    }
+}
+"""
+        self.assertNotIn("PERMISSIONLESS_ATTACHMENT", rules_of(src))
+
     def test_zero_state_validation_suppresses(self):
         # Bunni pattern: stored state zero-check revert in a sibling library
         lib = ("library BunniLogic {\n"

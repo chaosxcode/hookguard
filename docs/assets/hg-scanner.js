@@ -150,8 +150,12 @@
         chaseSiblings();
 
         // ---- R1 ----
-        const allowlisted = /(allowlist|allowList|whitelist|authorizedPool|validPool|onlyValidPool|poolId\s*==|PoolIdLibrary\.toId)/i.test(view);
-        if (!declared['beforeInitialize'] && !allowlisted && !validatesPool(view)) {
+        // A gate is evidence only when it looks like one: allowlist-style word
+        // inside a conditional/revert/modifier, or a pool-id comparison.
+        const gateWords = '(allowlist|allowList|whitelist|authorizedPool|validPool|onlyValidPool)';
+        const gateUsed = new RegExp('(if|require|revert|assert|modifier|only)\\b[^;]{0,200}?' + gateWords, 'i').test(view);
+        const poolIdCompared = /poolId\s*(==|!=)/i.test(view);
+        if (!declared['beforeInitialize'] && !gateUsed && !poolIdCompared && !validatesPool(view)) {
           const holdsFunds = /(safeTransfer|transferFrom|\.transfer\(|take\(|settle\(|mint\(|burn\()/.test(src);
           const poolState = /mapping\s*\(\s*PoolId/.test(src);
           if (holdsFunds || poolState)

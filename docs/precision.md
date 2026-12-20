@@ -353,3 +353,16 @@ current corpus (315 contracts) yields **0** `MISSING_POOLMANAGER_GUARD`
 findings, the same as the pre-correction rule on the same corpus - the table
 above was measured on an earlier corpus snapshot and is not being revised, only
 annotated.
+
+### Follow-up: a mention is not a gate
+
+The same review noted that R1 (`PERMISSIONLESS_ATTACHMENT`) was silenced by any
+`allowlist`-style word or any `PoolIdLibrary.toId` occurrence anywhere in the
+bundle. A hook that merely computes pool ids, or has a mapping named
+`allowlist`, was treated as if it validated pools. Suppression now requires
+gate-like evidence: the allowlist word inside an `if`/`require`/`revert`/
+`assert`/modifier within 200 characters, or a `poolId ==`/`poolId !=`
+comparison. Re-scanning the current corpus moves one contract from
+`PERMISSIONLESS_ATTACHMENT` to suppressed (it compares `poolId != …`), and no
+contract gains a finding that had genuine gating evidence. `PoolIdLibrary.toId`
+alone no longer suppresses; the two edge cases are pinned in `tests/test_rules.py`.

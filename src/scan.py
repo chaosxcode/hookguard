@@ -208,8 +208,16 @@ def _analyze_all(path):
 
     # R1 permissionless pool attachment: anyone can create a pool pointing at this hook
     validation_view = src + sibling
+    # A gate is evidence only when it looks like one: the allowlist-style word
+    # inside a conditional/revert/modifier, or a pool-id comparison. A bare
+    # mention (`using PoolIdLibrary`, a comment-adjacent constant, a mapping
+    # name) used to silence this rule without gating anything.
+    GATE_WORDS = r'(allowlist|allowList|whitelist|authorizedPool|validPool|onlyValidPool)'
+    gate_used = re.search(rf'(if|require|revert|assert|modifier|only)\b[^;]{{0,200}}?{GATE_WORDS}',
+                          validation_view, re.I) is not None
+    pool_id_compared = re.search(r'poolId\s*(==|!=)', validation_view, re.I) is not None
     if not declared.get('beforeInitialize') and \
-       not re.search(r'(allowlist|allowList|whitelist|authorizedPool|validPool|onlyValidPool|poolId\s*==|PoolIdLibrary\.toId)', validation_view, re.I) and \
+       not gate_used and not pool_id_compared and \
        not _validates_pool(validation_view):
         # Severity is driven by what an attacker-created pool could actually corrupt.
         # A stateless observer hook is fine being permissionless — that is often the design.
