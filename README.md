@@ -312,6 +312,11 @@ does not fail because of it.
 Early. Heuristic, regex-based, deliberately biased toward precision over recall.
 Findings are starting points for review, not verdicts.
 
+Recent rule corrections (BaseHook overrides, modifier names, caller checks,
+pool-validation evidence) are recorded with their reasoning in
+[docs/precision.md](docs/precision.md#correction-inheriting-basehook-is-not-a-guard-2026-12-20).
+The CI entrypoint can emit SARIF for GitHub code scanning (`--sarif-out`).
+
 Where this is going: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 **Live status feed:** every known hook now has a machine-readable record at
