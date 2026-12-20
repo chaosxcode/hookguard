@@ -88,6 +88,24 @@ audit, not that none exists. That ambiguity is itself the gap — there is no
 machine-readable way for a router, LP, or integrator to tell a reviewed hook
 from an unreviewed one.
 
+### Which number is which
+
+Several counts appear across this README, the site and the status dashboard.
+They are different denominators, measured at different times by different
+scripts — not conflicting snapshots of one thing:
+
+| Number | What it counts |
+|---|---|
+| **551** | hooks in the current `hooklist` registry snapshot (all chains). The ecosystem-wide denominator. |
+| **486** | the registry size when the audit-subsidy argument was first measured. Kept where that measurement is quoted; it grew to 551 within a week. |
+| **315** | hook contracts in the local scanner corpus (verified source retrieved from Sourcify, deduplicated). The denominator for firing rates in `docs/precision.md`. |
+| **1,211** | distinct hook contracts seen by scanning every `Initialize` event in Unichain history — registry plus off-registry. |
+| **30 / 551** | registry hooks with an audit URL recorded. |
+
+The status dashboard tracks the latest registry snapshot; the corpus and
+census numbers only change when their scripts are re-run (`src/corpus.py`,
+`src/discover_unichain.py`).
+
 ## The registry is opt-in — so how much does it miss?
 
 Registry coverage assumes hooks register themselves. Scanning **every
