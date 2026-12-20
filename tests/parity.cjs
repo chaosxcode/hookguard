@@ -14,6 +14,8 @@ const HG = globalThis.HG_SCANNER;
 const INPUTS = [
   ['tests/fixtures/GuardedHook.sol'],
   ['tests/fixtures/RiskyHook.sol'],
+  ['tests/fixtures/BaseHookOverride.sol'],
+  ['tests/fixtures/FakePoolManagerModifier.sol'],
 ];
 const corpusRoot = path.join(ROOT, 'corpus');
 for (const chain of ['unichain', 'base', 'ethereum']) {

@@ -301,3 +301,33 @@ findings was measuring Solidity style, not security.
   false-positive rate
 - Bytecode-level analysis for the hooks that publish nothing — the 25
   unverified Unichain hooks this corpus can never reach
+
+## Correction: inheriting BaseHook is not a guard (2026-12-20)
+
+Found while reading an external review (PoolPartyLabs' `hookrisk` research
+note, 2026-09-12), which pointed out that `MISSING_POOLMANAGER_GUARD` was
+switched off wholesale by any `is …BaseHook` substring. That was wrong in both
+directions:
+
+- **An override replaces the guarded base function, modifiers included.**
+  `function beforeSwap(...) external override { ... }` on a BaseHook-derived
+  hook has no `onlyPoolManager` unless it declares one or calls `super`. The
+  old rule never looked once BaseHook appeared anywhere in the file.
+- **A name is not a guard.** A locally defined modifier called
+  `onlyPoolManager` counted as proof even when its body (right there in the
+  file) never compared `msg.sender`.
+
+What changed:
+
+- the callback is checked whether or not BaseHook is inherited; an override
+  that calls `super.<callback>(` is the one legitimate reuse of the base guard
+- a modifier whose body is visible must actually compare `msg.sender` (directly
+  or through a short auth helper); an uninspectable modifier (defined outside
+  the file, e.g. BaseHook's own) is still accepted by name because the name is
+  the only evidence available
+- a mere import or mention of BaseHook no longer silences anything
+
+New fixtures pin the four edges: `BaseHookOverride.sol` (fires),
+`FakePoolManagerModifier.sol` (fires), plus unit tests for the
+super-call suppression and the uninspectable-modifier acceptance. The JS port
+carries the same change and the parity harness now includes both fixtures.

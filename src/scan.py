@@ -226,7 +226,7 @@ def _analyze_all(path):
                 'Any pool may attach this hook (no beforeInitialize gate). No funds or per-pool state detected, so '
                 'this is likely intentional — confirm it is.', decl_line))
 
-    # R2 callbacks lacking the PoolManager guard (only matters if not using BaseHook)
+    # R2 callbacks lacking the PoolManager guard
     #
     # Guard detection is structural, because the same check is spelled at least
     # six ways in the wild: BaseHook itself, OpenZeppelin's onlyPoolManager,
@@ -235,7 +235,14 @@ def _analyze_all(path):
     # `if (msg.sender != poolManager) revert`), and internal assert helpers.
     # What matters is whether SOMEONE OTHER than a trusted caller can reach the
     # callback -- not which spelling sent them away.
-    uses_basehook = bool(re.search(r'\bis\b[^{]*BaseHook', src))
+    #
+    # Inheriting BaseHook is NOT a blanket guard. BaseHook's callbacks carry
+    # onlyPoolManager, but an override REPLACES that function, modifiers
+    # included: `function beforeSwap(...) external override { ... }` with no
+    # guard and no super call is as exposed as a hook that never inherited it.
+    # Only an override that calls super.<callback>( reuses the guarded base
+    # implementation. A mere import or mention of BaseHook proves nothing.
+    inherits_basehook = bool(re.search(r'\bis\b[^{;]*\bBaseHook\b', src))
 
     def fn_impl(name):
         """Match a real implementation of `function <name>`, never a bare
@@ -264,27 +271,37 @@ def _analyze_all(path):
         """True if this callback restricts its caller somehow."""
         applied = {t for t in re.findall(r'[A-Za-z_]\w*', sigtail)} - KEYWORDS
         for t in applied & set(mod_bodies):
+            # The modifier body is visible: it must actually compare the caller
+            # (or delegate to an auth helper). A name alone is not proof.
             if re.search(r'msg\.sender\s*(==|!=)', mod_bodies[t]):
-                return True                              # any caller gate beats "anyone"
+                return True
+            if any(re.search(rf'\b{h}\s*\(', mod_bodies[t]) for h in auth_helpers):
+                return True
+        for t in applied - set(mod_bodies):
+            # Defined elsewhere (e.g. BaseHook's onlyPoolManager): the name is
+            # the only evidence available, so accept an explicit one.
             if 'poolmanager' in t.lower().replace('_', ''):
-                return True                              # named for what it checks
+                return True
         if re.search(r'msg\.sender\s*(==|!=)\s*[^\s;]', body):
             return True                                  # inline comparison, either polarity
         return any(re.search(rf'\b{h}\s*\(', body) for h in auth_helpers)
 
-    if not uses_basehook:
-        for c in CALLBACKS:
-            m = fn_impl(c)
-            if not m:
-                continue
-            body = body_of(src, m.end() - 1)
-            if guarded(m.group(1), body):
-                continue
-            if is_inert(m.group(0), body):
-                continue
-            F.append(('HIGH','MISSING_POOLMANAGER_GUARD',
-                f'{c}() has no onlyPoolManager-style guard and the contract does not inherit BaseHook. '
-                'Anyone can call the callback directly and desync hook state.', line_of(src, m.start())))
+    for c in CALLBACKS:
+        m = fn_impl(c)
+        if not m:
+            continue
+        body = body_of(src, m.end() - 1)
+        if guarded(m.group(1), body):
+            continue
+        if re.search(rf'\bsuper\s*\.\s*_?{c}\s*\(', body):
+            continue                                     # base implementation (and its modifiers) runs
+        if is_inert(m.group(0), body):
+            continue
+        hint = ('inherits BaseHook, but the override replaces the guarded base implementation'
+                if inherits_basehook else 'the contract does not inherit BaseHook')
+        F.append(('HIGH','MISSING_POOLMANAGER_GUARD',
+            f'{c}() has no onlyPoolManager-style guard and {hint}. '
+            'Anyone can call the callback directly and desync hook state.', line_of(src, m.start())))
 
     # R3 return-delta declared but callback never returns a non-zero delta (or vice versa)
     if ret_delta['beforeSwapReturnsDelta']:

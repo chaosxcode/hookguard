@@ -163,7 +163,9 @@
         }
 
         // ---- R2 guard detection ----
-        const usesBasehook = /\bis\b[^{]*BaseHook/.test(view);
+        // Inheriting BaseHook is not a blanket guard: an override replaces the
+        // guarded base function (modifiers included) unless it calls super.
+        const inheritsBasehook = /\bis\b[^{;]*\bBaseHook\b/.test(src);
         const modBodies = {}, authHelpers = new Set(), internalBodies = {};
         let mm;
         const modRe = /modifier\s+(\w+)\s*(?:\([^)]*\))?\s*\{/g;
@@ -183,8 +185,14 @@
         function guarded(sigtail, body) {
           const applied = new Set((sigtail.match(/[A-Za-z_]\w*/g) || []).filter(x => !KEYWORDS.has(x)));
           for (const t of applied) {
-            if (t in modBodies && /msg\.sender\s*(==|!=)/.test(modBodies[t])) return true;
-            if (t.toLowerCase().replace(/_/g, '').includes('poolmanager')) return true;
+            if (t in modBodies) {
+              // body visible: it must actually compare the caller
+              if (/msg\.sender\s*(==|!=)/.test(modBodies[t])) return true;
+              for (const h of authHelpers)
+                if (new RegExp('\\b' + h + '\\s*\\(').test(modBodies[t])) return true;
+            } else if (t.toLowerCase().replace(/_/g, '').includes('poolmanager')) {
+              return true;   // defined elsewhere (e.g. BaseHook): name is all we see
+            }
           }
           if (/msg\.sender\s*(==|!=)\s*[^\s;]/.test(body)) return true;
           for (const h of authHelpers)
@@ -192,16 +200,19 @@
           return false;
         }
 
-        if (!usesBasehook) {
-          for (const c of CALLBACKS) {
-            const m2 = new RegExp('function\\s+' + c + '\\s*\\([^)]*\\)([^;{]*)\\{').exec(src);
-            if (!m2) continue;
-            const body = bodyOf(src, m2.index + m2[0].length - 1);
-            if (guarded(m2[1], body)) continue;
-            if (isInert(m2[0], body)) continue;
-            F.push({ sev: 'HIGH', rule: 'MISSING_POOLMANAGER_GUARD', line: lineOf(src, m2.index),
-              msg: c + '() has no onlyPoolManager-style guard and the contract does not inherit BaseHook.' });
-          }
+        for (const c of CALLBACKS) {
+          const m2 = new RegExp('function\\s+' + c + '\\s*\\([^)]*\\)([^;{]*)\\{').exec(src);
+          if (!m2) continue;
+          const body = bodyOf(src, m2.index + m2[0].length - 1);
+          if (guarded(m2[1], body)) continue;
+          if (new RegExp('\\bsuper\\s*\\.\\s*_?' + c + '\\s*\\(').test(body)) continue;
+          if (isInert(m2[0], body)) continue;
+          const hint = inheritsBasehook
+            ? 'inherits BaseHook, but the override replaces the guarded base implementation'
+            : 'the contract does not inherit BaseHook';
+          F.push({ sev: 'HIGH', rule: 'MISSING_POOLMANAGER_GUARD', line: lineOf(src, m2.index),
+            msg: c + '() has no onlyPoolManager-style guard and ' + hint +
+              '. Anyone can call the callback directly and desync hook state.' });
         }
 
         // ---- R3 ----
