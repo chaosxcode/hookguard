@@ -78,6 +78,17 @@ def body_of(src, brace_pos):
         i += 1
     return src[brace_pos:]
 
+def perms_block(src, pos=0):
+    """Brace-matched body of getHookPermissions(), searched from pos.
+
+    The old `... \\{(.*?)\\n\\s*}` regex stopped at the first closing brace at
+    line start, so a nested block inside the permissions body truncated it."""
+    m = re.search(r'function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{', src[pos:])
+    if not m:
+        return None
+    start = pos + m.end() - 1
+    return body_of(src, start), start
+
 def is_inert(sig, body):
     """True if a callback cannot desync anything.
 
@@ -160,8 +171,8 @@ def _analyze_all(path):
     # Structural match: a real getHookPermissions body, never the abstract
     # declaration above it (whose trailing ';' used to let the match adopt a
     # distant brace and silently drop every declared permission).
-    perms = re.search(r'function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{(.*?)\n\s*\}', src, re.S)
-    pblock = perms.group(2) if perms else ''
+    pb = perms_block(src)
+    pblock = pb[0] if pb else ''
     declared = {c: bool(re.search(rf'\b{c}\s*:\s*true', pblock)) for c in CALLBACKS}
     ret_delta = {k: bool(re.search(rf'\b{k}\s*:\s*true', pblock)) for k in
                  ['beforeSwapReturnsDelta','afterSwapReturnsDelta',
@@ -330,29 +341,29 @@ def _analyze_all(path):
 
         The old `function ... .*?\\n\\s*}` regex stopped at the first closing
         brace at line start -- an inner block -- so a callback with nested
-        blocks was only half-read."""
+        blocks was only half-read. Returns (body, body_start, signature_tail)."""
         m = re.search(rf'function\s+_?{cb}\s*\([^)]*\)([^;{{]*)\{{', src)
         if not m:
-            return None, 0
-        return body_of(src, m.end() - 1), m.end() - 1
+            return None, 0, ''
+        return body_of(src, m.end() - 1), m.end() - 1, m.group(1)
 
     # R3 return-delta declared but callback never returns a non-zero delta (or vice versa)
     if ret_delta['beforeSwapReturnsDelta']:
-        b, bstart = callback_body('beforeSwap')
+        b, bstart, _ = callback_body('beforeSwap')
         if b and not re.search(r'toBeforeSwapDelta|BeforeSwapDelta\s*\(', b):
             F.append(('MEDIUM','DELTA_FLAG_MISMATCH',
                 'beforeSwapReturnsDelta permission declared but beforeSwap does not construct a BeforeSwapDelta. '
                 'Flag/implementation mismatch — the inverse (returning a delta without the flag) makes EVERY swap revert (DoS).', line_of(src, bstart)))
     for k, cb in [('afterSwapReturnsDelta','afterSwap')]:
         if ret_delta[k]:
-            b, bstart = callback_body(cb)
+            b, bstart, _ = callback_body(cb)
             if b and not re.search(r'return\s*\([^)]*,\s*(?!0\b)', b):
                 F.append(('LOW','DELTA_FLAG_UNUSED', f'{k} declared but {cb} appears to always return a zero delta.', line_of(src, bstart)))
 
     # R4 revert-DoS: external dependency inside a required callback with no failure path
     for c in ['beforeSwap','afterSwap']:
         if declared.get(c):
-            b, bstart = callback_body(c)
+            b, bstart, _ = callback_body(c)
             if b:
                 ext = re.search(r'\b(latestRoundData|getPrice|oracle\.|\.call\(|staticcall|IERC20\([^)]*\)\.(transfer|transferFrom))', b)
                 if ext and 'try ' not in b:
@@ -377,11 +388,13 @@ def _analyze_all(path):
     if not re.search(r'ReentrancyGuard|nonReentrant|_locked|transient', src):
         for c in CALLBACKS:
             if not declared.get(c): continue
-            body = re.search(rf'function\s+_?{c}\s*\(.*?\n\s*\}}', src, re.S)
-            if body and re.search(r'\.call\{|\.call\(|safeTransfer|transferFrom|\.send\(', body.group(0)):
+            b, bstart, sigtail = callback_body(c)
+            if not b or not re.search(r'\b(external|public)\b', sigtail):
+                continue
+            if re.search(r'\.call\{|\.call\(|safeTransfer|transferFrom|\.send\(', b):
                 F.append(('MEDIUM','REENTRANCY_SURFACE',
                     f'{c} performs a token/native transfer with no reentrancy guard. One hook serves many pools; '
-                    'assume re-entry into this and other pools before the callback sequence completes.', line_of(src, body.start())))
+                    'assume re-entry into this and other pools before the callback sequence completes.', line_of(src, bstart)))
                 break
     base = {'file': path, 'contract': name, 'findings': F,
             'declared': [c for c, v in declared.items() if v],
@@ -422,11 +435,9 @@ def _analyze_all(path):
         span_end = decls[idx + 1][0] if idx + 1 < len(decls) else len(src)
         span_end_line = line_of(src, span_end)
         own = None
-        for pm in re.finditer(r'function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{(.*?)\n\s*\}',
-                              src, re.S):
-            if pm.start() >= dpos:
-                own = pm.group(2)
-                break
+        ob = perms_block(src, dpos)
+        if ob:
+            own = ob[0]
         pd = {c: bool(own and re.search(rf'\b{c}\s*:\s*true', own))
               for c in CALLBACKS}
         prd = {k: bool(own and re.search(rf'\b{k}\s*:\s*true', own)) for k in

@@ -107,10 +107,13 @@
 
         // structural permissions body — first match at or after this decl
         let pblock = '';
-        const pr = /function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{(.*?)\n\s*\}/gs;
+        const pr = /function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{/g;
         let pm;
         while ((pm = pr.exec(src))) {
-          if (pm.index >= d.pos - name.length - 20) { pblock = pm[2]; break; }
+          if (pm.index >= d.pos - name.length - 20) {
+            pblock = bodyOf(src, pm.index + pm[0].length - 1);
+            break;
+          }
         }
         const declared = {};
         CALLBACKS.forEach(c => declared[c] = new RegExp('\\b' + c + '\\s*:\\s*true').test(pblock));
@@ -235,9 +238,9 @@
         // ---- R3 ----
         function callbackBody(cb) {
           const m = new RegExp('function\\s+_?' + cb + '\\s*\\([^)]*\\)([^;{]*)\\{').exec(src);
-          if (!m) return [null, 0];
+          if (!m) return [null, 0, ''];
           const start = m.index + m[0].length - 1;
-          return [bodyOf(src, start), start];
+          return [bodyOf(src, start), start, m[1]];
         }
         if (retDelta['beforeSwapReturnsDelta']) {
           const [b, bstart] = callbackBody('beforeSwap');
@@ -278,9 +281,10 @@
         if (!/ReentrancyGuard|nonReentrant|_locked|transient/.test(src)) {
           for (const c of CALLBACKS) {
             if (!declared[c]) continue;
-            const b = new RegExp('function\\s+_?' + c + '\\s*\\(.*?\\n\\s*\\}', 's').exec(src);
-            if (b && /\.call\{|\.call\(|safeTransfer|transferFrom|\.send\(/.test(b[0])) {
-              F.push({ sev: 'MEDIUM', rule: 'REENTRANCY_SURFACE', line: lineOf(src, b.index),
+            const [b, bstart, sigtail] = callbackBody(c);
+            if (!b || !/\b(external|public)\b/.test(sigtail)) continue;
+            if (/\.call\{|\.call\(|safeTransfer|transferFrom|\.send\(/.test(b)) {
+              F.push({ sev: 'MEDIUM', rule: 'REENTRANCY_SURFACE', line: lineOf(src, bstart),
                 msg: c + ' performs a token/native transfer with no reentrancy guard.' });
               break;
             }
