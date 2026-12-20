@@ -118,7 +118,8 @@ def is_inert(sig, body):
     return True
 
 def _analyze_all(path):
-    raw = open(path, encoding='utf-8', errors='ignore').read()
+    with open(path, encoding='utf-8', errors='ignore') as fh:
+        raw = fh.read()
     src = strip_comments(raw)
     # Only analyse things that ARE hooks. Matching a bare mention of IHooks is
     # far too loose: verified-source bundles ship the whole project, so sibling
@@ -200,7 +201,8 @@ def _analyze_all(path):
             for sf in glob.glob(os.path.join(dirpath, '*.sol')):
                 if os.path.abspath(sf) == os.path.abspath(path):
                     continue
-                st = strip_comments(open(sf, encoding='utf-8', errors='ignore').read())
+                with open(sf, encoding='utf-8', errors='ignore') as fh:
+                    st = strip_comments(fh.read())
                 if re.search(rf'\b(contract|library|abstract contract)\s+{target}\b', st):
                     sibling += '\n' + st
 
@@ -452,7 +454,8 @@ def main(paths):
     print(f"  contracts analysed : {len(results)}")
     print(f"  contracts flagged  : {flagged}")
     print(f"  findings           : HIGH {sev['HIGH']}  MEDIUM {sev['MEDIUM']}  LOW {sev['LOW']}  INFO {sev['INFO']}")
-    json.dump(results, open('out/scan.json','w'), indent=1)
+    with open('out/scan.json', 'w') as fh:
+        json.dump(results, fh, indent=1)
     print("  wrote out/scan.json")
 
 if __name__ == '__main__':
