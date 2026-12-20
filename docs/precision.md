@@ -331,3 +331,13 @@ New fixtures pin the four edges: `BaseHookOverride.sol` (fires),
 `FakePoolManagerModifier.sol` (fires), plus unit tests for the
 super-call suppression and the uninspectable-modifier acceptance. The JS port
 carries the same change and the parity harness now includes both fixtures.
+
+### Follow-up: a caller comparison is not a caller gate
+
+The same review noted that *any* `msg.sender` comparison counted as a guard.
+`msg.sender != attacker` restricts nothing meaningful. A comparison now counts
+only when the other side names the pool manager (or a manager-ish reference:
+`manager`, `…_pm`, `address(poolManager)`). The same test applies to modifier
+bodies and to the short auth helpers the rule discovers, and to the JS port.
+`NonManagerGuard.sol` pins it: an `onlyOwner` modifier on a callback is still
+flagged.

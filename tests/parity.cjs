@@ -16,6 +16,7 @@ const INPUTS = [
   ['tests/fixtures/RiskyHook.sol'],
   ['tests/fixtures/BaseHookOverride.sol'],
   ['tests/fixtures/FakePoolManagerModifier.sol'],
+  ['tests/fixtures/NonManagerGuard.sol'],
 ];
 const corpusRoot = path.join(ROOT, 'corpus');
 for (const chain of ['unichain', 'base', 'ethereum']) {

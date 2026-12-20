@@ -253,6 +253,18 @@ def _analyze_all(path):
 
     # Every modifier body, plus any short internal function whose whole job is
     # comparing msg.sender (assert-style guards live there).
+    def caller_gate(text):
+        """A msg.sender comparison only counts when it pins the caller to the
+        pool manager (or a manager-ish reference). `msg.sender != attacker`
+        restricts nothing -- it is not a guard."""
+        for m in re.finditer(r'msg\.sender\s*(?:==|!=)([^\n;]*)', text):
+            rhs = m.group(1).lower()
+            if ('poolmanager' in rhs.replace('_', '')
+                    or 'manager' in rhs
+                    or re.search(r'(?<![a-z])pm(?![a-z])', rhs)):
+                return True
+        return False
+
     mod_bodies, auth_helpers = {}, set()
     for m in re.finditer(r'modifier\s+(\w+)\s*(\([^)]*\))?\s*\{', src):
         mod_bodies[m.group(1)] = body_of(src, m.end() - 1)
@@ -261,7 +273,7 @@ def _analyze_all(path):
         if nm in mod_bodies or nm in CALLBACKS or nm == 'constructor':
             continue
         fb = body_of(src, m.end() - 1)
-        if len(fb) <= 600 and re.search(r'msg\.sender\s*(==|!=)', fb):
+        if len(fb) <= 600 and caller_gate(fb):
             auth_helpers.add(nm)
 
     KEYWORDS = {'external', 'public', 'internal', 'private', 'pure', 'view',
@@ -271,10 +283,8 @@ def _analyze_all(path):
         """True if this callback restricts its caller somehow."""
         applied = {t for t in re.findall(r'[A-Za-z_]\w*', sigtail)} - KEYWORDS
         for t in applied & set(mod_bodies):
-            # The modifier body is visible: it must actually compare the caller
-            # (or delegate to an auth helper). A name alone is not proof.
-            if re.search(r'msg\.sender\s*(==|!=)', mod_bodies[t]):
-                return True
+            if caller_gate(mod_bodies[t]):
+                return True                              # pins the caller, not just "not attacker"
             if any(re.search(rf'\b{h}\s*\(', mod_bodies[t]) for h in auth_helpers):
                 return True
         for t in applied - set(mod_bodies):
@@ -282,7 +292,7 @@ def _analyze_all(path):
             # the only evidence available, so accept an explicit one.
             if 'poolmanager' in t.lower().replace('_', ''):
                 return True
-        if re.search(r'msg\.sender\s*(==|!=)\s*[^\s;]', body):
+        if caller_gate(body):
             return True                                  # inline comparison, either polarity
         return any(re.search(rf'\b{h}\s*\(', body) for h in auth_helpers)
 

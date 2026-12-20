@@ -103,6 +103,28 @@ class GuardRule(unittest.TestCase):
                "}\n")
         self.assertNotIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
 
+    def test_modifier_checking_non_manager_still_fires(self):
+        # "msg.sender != owner" restricts something, but not the caller set
+        src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"
+               "contract O is IHooks {\n"
+               "  address owner;\n"
+               "  mapping(uint256 => bool) seen;\n"
+               "  modifier onlyOwner() { if (msg.sender != owner) revert No(); _; }\n"
+               "  function beforeSwap(bytes32 k) external onlyOwner { seen[1] = true; }\n"
+               "}\n")
+        self.assertIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
+    def test_inline_address_wrapped_poolmanager_suppresses(self):
+        src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"
+               "contract W is IHooks {\n"
+               "  address poolManager;\n"
+               "  mapping(uint256 => bool) seen;\n"
+               "  function beforeSwap(bytes32 k) external {\n"
+               "    if (msg.sender != address(poolManager)) revert NotPM();\n"
+               "    seen[1] = true;\n"
+               "  }\n}\n")
+        self.assertNotIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
     def test_basehook_mention_without_inheritance_fires(self):
         # importing BaseHook is not inheriting it
         src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"

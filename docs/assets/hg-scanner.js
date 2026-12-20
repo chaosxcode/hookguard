@@ -166,6 +166,18 @@
         // Inheriting BaseHook is not a blanket guard: an override replaces the
         // guarded base function (modifiers included) unless it calls super.
         const inheritsBasehook = /\bis\b[^{;]*\bBaseHook\b/.test(src);
+        // A msg.sender comparison only counts when it pins the caller to the
+        // pool manager (or a manager-ish reference); "!= attacker" is no guard.
+        function callerGate(text) {
+          const re = /msg\.sender\s*(?:==|!=)([^\n;]*)/g;
+          let m;
+          while ((m = re.exec(text))) {
+            const rhs = m[1].toLowerCase();
+            if (rhs.replace(/_/g, '').includes('poolmanager') || rhs.includes('manager') ||
+                /(^|[^a-z])pm([^a-z]|$)/.test(rhs)) return true;
+          }
+          return false;
+        }
         const modBodies = {}, authHelpers = new Set(), internalBodies = {};
         let mm;
         const modRe = /modifier\s+(\w+)\s*(?:\([^)]*\))?\s*\{/g;
@@ -176,7 +188,7 @@
           const fb = bodyOf(src, mm.index + mm[0].length - 1);
           internalBodies[nm] = fb;
           if (!(nm in modBodies) && !CALLBACKS.includes(nm) && nm !== 'constructor') {
-            if (fb.length <= 600 && /msg\.sender\s*(==|!=)/.test(fb)) authHelpers.add(nm);
+            if (fb.length <= 600 && callerGate(fb)) authHelpers.add(nm);
           }
         }
         const KEYWORDS = new Set(['external','public','internal','private','pure','view',
@@ -186,15 +198,15 @@
           const applied = new Set((sigtail.match(/[A-Za-z_]\w*/g) || []).filter(x => !KEYWORDS.has(x)));
           for (const t of applied) {
             if (t in modBodies) {
-              // body visible: it must actually compare the caller
-              if (/msg\.sender\s*(==|!=)/.test(modBodies[t])) return true;
+              // body visible: it must actually pin the caller
+              if (callerGate(modBodies[t])) return true;
               for (const h of authHelpers)
                 if (new RegExp('\\b' + h + '\\s*\\(').test(modBodies[t])) return true;
             } else if (t.toLowerCase().replace(/_/g, '').includes('poolmanager')) {
               return true;   // defined elsewhere (e.g. BaseHook): name is all we see
             }
           }
-          if (/msg\.sender\s*(==|!=)\s*[^\s;]/.test(body)) return true;
+          if (callerGate(body)) return true;
           for (const h of authHelpers)
             if (new RegExp('\\b' + h + '\\s*\\(').test(body)) return true;
           return false;
