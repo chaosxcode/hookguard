@@ -114,6 +114,7 @@ def choose_paths(files):
 
 def fetch_files(repo, ref, files, dest):
     n = 0
+    cap = int(os.environ.get("HG_MAX_FILES", "60"))
     for p in files:
         try:
             d = api(f"repos/{repo}/contents/{p}?ref={ref}")
@@ -124,10 +125,15 @@ def fetch_files(repo, ref, files, dest):
         except Exception:                                   # noqa: BLE001
             continue
         flat = p.replace("/", "__")
-        open(os.path.join(dest, flat), "wb").write(blob)
+        with open(os.path.join(dest, flat), "wb") as fh:
+            fh.write(blob)
         n += 1
-        if n >= 60:
-            break                                           # sanity cap per repo
+        if n >= cap:
+            if len(files) > cap:
+                print(f"note: fetched {cap} of {len(files)} files "
+                      f"(cap HG_MAX_FILES={cap}); narrow with --paths to cover the rest",
+                      file=sys.stderr)
+            break
     return n
 
 

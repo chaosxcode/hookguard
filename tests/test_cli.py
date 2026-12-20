@@ -1,9 +1,13 @@
 """Remote CLI path tests with the GitHub transport stubbed out."""
 import argparse
 import base64
+import contextlib
+import io
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import hookguard as cli  # noqa: E402
@@ -72,6 +76,24 @@ class RemoteScan(unittest.TestCase):
             cli.api = original
 
         self.assertEqual(code, 2)
+
+    def test_file_cap_is_reported_not_silent(self):
+        def fake_api(path, tries=None):
+            return {"content": base64.b64encode(b"// x").decode()}
+
+        original = cli.api
+        cli.api = fake_api
+        stderr = io.StringIO()
+        try:
+            with tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.dict(os.environ, {"HG_MAX_FILES": "1"}), \
+                    contextlib.redirect_stderr(stderr):
+                fetched = cli.fetch_files("owner/repo", "main", ["a.sol", "b.sol"], tmp)
+        finally:
+            cli.api = original
+
+        self.assertEqual(fetched, 1)
+        self.assertIn("HG_MAX_FILES", stderr.getvalue())
 
 
 if __name__ == "__main__":
