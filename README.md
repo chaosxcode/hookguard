@@ -263,8 +263,22 @@ jobs:
 | `fail-on` | `HIGH` | Severity that fails the check: `HIGH`, `MEDIUM`, `LOW`, or `never`. |
 | `comment` | `true` | Maintain one PR comment, edited in place. Needs `pull-requests: write`. |
 | `json-out` | *(none)* | Write machine-readable results to this path. |
+| `sarif-out` | *(none)* | Write SARIF 2.1.0 to this path for GitHub code scanning (`github/codeql-action/upload-sarif`). |
 
 Outputs `high`, `total` and `contracts` for downstream steps.
+
+Uploading the SARIF puts HookGuard findings in the repository's Security tab:
+
+```yaml
+      - uses: chaosxcode/hookguard@v1
+        with:
+          fail-on: never
+          sarif-out: hookguard.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: hookguard.sarif
+```
 
 **On `fail-on`.** The default fails the check only on HIGH. HookGuard is a
 heuristic pattern scanner, so blocking a merge on a MEDIUM would be overreach —

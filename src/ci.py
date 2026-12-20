@@ -21,6 +21,9 @@ import scan  # noqa: E402
 LEVEL = {"HIGH": "error", "MEDIUM": "warning", "LOW": "notice", "INFO": "notice"}
 ORDER = ["HIGH", "MEDIUM", "LOW", "INFO"]
 
+# SARIF levels are the code-scanning vocabulary (error/warning/note/none).
+SARIF_LEVEL = {"HIGH": "error", "MEDIUM": "warning", "LOW": "note", "INFO": "note"}
+
 DOCS = "https://github.com/chaosxcode/hookguard#what-it-checks"
 
 
@@ -99,6 +102,48 @@ def markdown(results, counts, scanned):
     return "\n".join(L)
 
 
+def sarif(results):
+    """SARIF 2.1.0 document for GitHub code scanning (upload-sarif)."""
+    rules, rule_index, hits = [], {}, []
+    for r in results:
+        for f in r["findings"]:
+            sev, code, msg = f[0], f[1], f[2]
+            line = f[3] if len(f) > 3 else 1
+            if code not in rule_index:
+                rule_index[code] = len(rules)
+                rules.append({
+                    "id": code,
+                    "name": code.title().replace("_", " "),
+                    "shortDescription": {"text": code.replace("_", " ").capitalize()},
+                    "helpUri": DOCS,
+                    "defaultConfiguration": {"level": SARIF_LEVEL[sev]},
+                })
+            hits.append({
+                "ruleId": code,
+                "ruleIndex": rule_index[code],
+                "level": SARIF_LEVEL[sev],
+                "message": {"text": msg},
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": rel(r["file"])},
+                        "region": {"startLine": line},
+                    },
+                }],
+            })
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "HookGuard",
+                "informationUri": "https://github.com/chaosxcode/hookguard",
+                "rules": rules,
+            }},
+            "results": hits,
+        }],
+    }
+
+
 def gh(method, url, token, payload=None):
     req = urllib.request.Request(
         url, method=method,
@@ -150,6 +195,8 @@ def main():
                     choices=["HIGH", "MEDIUM", "LOW", "never"])
     ap.add_argument("--comment", default="true")
     ap.add_argument("--json-out", default="")
+    ap.add_argument("--sarif-out", default="",
+                    help="write SARIF 2.1.0 for GitHub code scanning (upload-sarif)")
     a = ap.parse_args()
     paths = a.paths or ["src"]
 
@@ -178,6 +225,10 @@ def main():
     if a.json_out:
         os.makedirs(os.path.dirname(a.json_out) or ".", exist_ok=True)
         json.dump(results, open(a.json_out, "w"), indent=1)
+
+    if a.sarif_out:
+        os.makedirs(os.path.dirname(a.sarif_out) or ".", exist_ok=True)
+        json.dump(sarif(results), open(a.sarif_out, "w"), indent=1)
 
     # Expose counts as step outputs so downstream steps can branch on them.
     if os.environ.get("GITHUB_OUTPUT"):
