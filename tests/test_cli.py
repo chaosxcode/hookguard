@@ -32,6 +32,38 @@ def _args(**over):
     return args
 
 
+class Renderers(unittest.TestCase):
+    SCORE = {"score": 42, "band": "MODERATE", "confidence": "medium"}
+
+    def _results(self):
+        return [
+            {"contract": "CleanHook", "findings": []},
+            {"contract": "<Bad&Hook>",
+             "findings": [("HIGH", "MISSING_POOLMANAGER_GUARD", "no guard", 12)]},
+        ]
+
+    def test_markdown_includes_summary_rows_and_disclaimer(self):
+        md = cli.markdown_report("owner/repo", "main", self._results(), self.SCORE)
+        self.assertIn("owner/repo", md)
+        self.assertIn("42/100", md)
+        self.assertIn("MISSING_POOLMANAGER_GUARD", md)
+        self.assertIn("CleanHook", md)
+        self.assertIn("not an audit", md.lower())
+        self.assertNotIn("<Bad&Hook>", md)
+        self.assertIn("&lt;Bad&amp;Hook&gt;", md)
+
+    def test_html_renders_band_class_and_escapes(self):
+        html = cli.render_html("<repo>", "main", self._results(), self.SCORE)
+        self.assertIn("&lt;repo&gt;", html)
+        self.assertIn("s-moderate", html)
+        self.assertIn("MISSING_POOLMANAGER_GUARD", html)
+        self.assertIn("Not an audit", html)
+
+    def test_html_escape(self):
+        self.assertEqual(cli.html_escape('a & <b> "c"'),
+                         "a &amp; &lt;b&gt; &quot;c&quot;")
+
+
 class RemoteScan(unittest.TestCase):
     def test_api_url_has_single_slash(self):
         self.assertEqual(cli._api_url("repos/o/r"), "https://api.github.com/repos/o/r")
