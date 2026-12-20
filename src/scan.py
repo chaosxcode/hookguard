@@ -315,30 +315,40 @@ def _analyze_all(path):
             f'{c}() has no onlyPoolManager-style guard and {hint}. '
             'Anyone can call the callback directly and desync hook state.', line_of(src, m.start())))
 
+    def callback_body(cb):
+        """Brace-matched body of the first `function <cb>` implementation.
+
+        The old `function ... .*?\\n\\s*}` regex stopped at the first closing
+        brace at line start -- an inner block -- so a callback with nested
+        blocks was only half-read."""
+        m = re.search(rf'function\s+_?{cb}\s*\([^)]*\)([^;{{]*)\{{', src)
+        if not m:
+            return None, 0
+        return body_of(src, m.end() - 1), m.end() - 1
+
     # R3 return-delta declared but callback never returns a non-zero delta (or vice versa)
     if ret_delta['beforeSwapReturnsDelta']:
-        body = re.search(r'function\s+_?beforeSwap\s*\(.*?\n\s*\}', src, re.S)
-        if body and not re.search(r'toBeforeSwapDelta|BeforeSwapDelta\s*\(', body.group(0)):
+        b, bstart = callback_body('beforeSwap')
+        if b and not re.search(r'toBeforeSwapDelta|BeforeSwapDelta\s*\(', b):
             F.append(('MEDIUM','DELTA_FLAG_MISMATCH',
                 'beforeSwapReturnsDelta permission declared but beforeSwap does not construct a BeforeSwapDelta. '
-                'Flag/implementation mismatch — the inverse (returning a delta without the flag) makes EVERY swap revert (DoS).', line_of(src, body.start())))
+                'Flag/implementation mismatch — the inverse (returning a delta without the flag) makes EVERY swap revert (DoS).', line_of(src, bstart)))
     for k, cb in [('afterSwapReturnsDelta','afterSwap')]:
         if ret_delta[k]:
-            body = re.search(rf'function\s+_?{cb}\s*\(.*?\n\s*\}}', src, re.S)
-            if body and not re.search(r'return\s*\([^)]*,\s*(?!0\b)', body.group(0)):
-                F.append(('LOW','DELTA_FLAG_UNUSED', f'{k} declared but {cb} appears to always return a zero delta.', line_of(src, body.start())))
+            b, bstart = callback_body(cb)
+            if b and not re.search(r'return\s*\([^)]*,\s*(?!0\b)', b):
+                F.append(('LOW','DELTA_FLAG_UNUSED', f'{k} declared but {cb} appears to always return a zero delta.', line_of(src, bstart)))
 
     # R4 revert-DoS: external dependency inside a required callback with no failure path
     for c in ['beforeSwap','afterSwap']:
         if declared.get(c):
-            body = re.search(rf'function\s+_?{c}\s*\(.*?\n\s*\}}', src, re.S)
-            if body:
-                b = body.group(0)
+            b, bstart = callback_body(c)
+            if b:
                 ext = re.search(r'\b(latestRoundData|getPrice|oracle\.|\.call\(|staticcall|IERC20\([^)]*\)\.(transfer|transferFrom))', b)
                 if ext and 'try ' not in b:
                     F.append(('MEDIUM','REVERT_DOS_RISK',
                         f'{c} makes an external call ({ext.group(1)}) with no try/catch. If the dependency reverts or '
-                        'is paused, every swap on every pool using this hook is bricked — including LP exits.', line_of(src, body.start() + ext.start())))
+                        'is paused, every swap on every pool using this hook is bricked — including LP exits.', line_of(src, bstart + ext.start())))
 
     # R5 unbounded dynamic fee
     if re.search(r'DYNAMIC_FEE_FLAG|updateDynamicLPFee', src):

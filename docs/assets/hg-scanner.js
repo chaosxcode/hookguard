@@ -228,27 +228,33 @@
         }
 
         // ---- R3 ----
+        function callbackBody(cb) {
+          const m = new RegExp('function\\s+_?' + cb + '\\s*\\([^)]*\\)([^;{]*)\\{').exec(src);
+          if (!m) return [null, 0];
+          const start = m.index + m[0].length - 1;
+          return [bodyOf(src, start), start];
+        }
         if (retDelta['beforeSwapReturnsDelta']) {
-          const b = /function\s+_?beforeSwap\s*\(.*?\n\s*\}/s.exec(src);
-          if (b && !/toBeforeSwapDelta|BeforeSwapDelta\s*\(/.test(b[0]))
-            F.push({ sev: 'MEDIUM', rule: 'DELTA_FLAG_MISMATCH', line: lineOf(src, b.index),
+          const [b, bstart] = callbackBody('beforeSwap');
+          if (b && !/toBeforeSwapDelta|BeforeSwapDelta\s*\(/.test(b))
+            F.push({ sev: 'MEDIUM', rule: 'DELTA_FLAG_MISMATCH', line: lineOf(src, bstart),
               msg: 'beforeSwapReturnsDelta declared but beforeSwap does not construct a BeforeSwapDelta.' });
         }
         if (retDelta['afterSwapReturnsDelta']) {
-          const b = /function\s+_?afterSwap\s*\(.*?\n\s*\}/s.exec(src);
-          if (b && !/return\s*\([^)]*,\s*(?!0\b)/.test(b[0]))
-            F.push({ sev: 'LOW', rule: 'DELTA_FLAG_UNUSED', line: lineOf(src, b.index),
+          const [b, bstart] = callbackBody('afterSwap');
+          if (b && !/return\s*\([^)]*,\s*(?!0\b)/.test(b))
+            F.push({ sev: 'LOW', rule: 'DELTA_FLAG_UNUSED', line: lineOf(src, bstart),
               msg: 'afterSwapReturnsDelta declared but afterSwap appears to always return zero delta.' });
         }
 
         // ---- R4 ----
         for (const c of ['beforeSwap', 'afterSwap']) {
           if (!declared[c]) continue;
-          const b = new RegExp('function\\s+_?' + c + '\\s*\\(.*?\\n\\s*\\}', 's').exec(src);
+          const [b, bstart] = callbackBody(c);
           if (!b) continue;
-          const ext = /\b(latestRoundData|getPrice|oracle\.|\.call\(|staticcall|IERC20\([^)]*\)\.(transfer|transferFrom))/.exec(b[0]);
-          if (ext && !/try /.test(b[0]))
-            F.push({ sev: 'MEDIUM', rule: 'REVERT_DOS_RISK', line: lineOf(src, b.index + ext.index),
+          const ext = /\b(latestRoundData|getPrice|oracle\.|\.call\(|staticcall|IERC20\([^)]*\)\.(transfer|transferFrom))/.exec(b);
+          if (ext && !/try /.test(b))
+            F.push({ sev: 'MEDIUM', rule: 'REVERT_DOS_RISK', line: lineOf(src, bstart + ext.index),
               msg: c + ' makes an external call with no try/catch — failing dependency bricks every swap.' });
         }
 

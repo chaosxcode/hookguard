@@ -216,6 +216,27 @@ contract P is BaseHook {
         self.assertEqual([c for _, c, _, _ in r["findings"]], [])
 
 
+class NestedBodies(unittest.TestCase):
+    def test_external_call_after_nested_block_is_seen(self):
+        # the old non-brace-aware regex stopped at the inner block's closing
+        # brace, so a dependency call after it was invisible
+        src = HEAD + PERMS_ALL + """
+contract Nested is BaseHook {
+    uint256 counter;
+    constructor(IPoolManager m) BaseHook(m) {}
+    function beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+        external override returns (bytes4) {
+        if (block.timestamp > 0) {
+            counter += 1;
+        }
+        oracle.getPrice();
+        return this.beforeSwap.selector;
+    }
+}
+"""
+        self.assertIn("REVERT_DOS_RISK", rules_of(src))
+
+
 class InertCallbacks(unittest.TestCase):
     def test_revert_only_callback_not_flagged(self):
         src = HEAD + """
