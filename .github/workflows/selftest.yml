@@ -22,6 +22,12 @@ jobs:
       - name: Rule unit tests
         run: python3 -m unittest discover -s tests -v
 
+      - name: JS port parity
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node tests/parity.cjs
+
       - name: Guarded hook must produce zero findings
         run: |
           python3 src/ci.py tests/fixtures/GuardedHook.sol \
@@ -86,7 +92,7 @@ jobs:
           echo "contracts=${{ steps.scan.outputs.contracts }}"
           echo "high=${{ steps.scan.outputs.high }}"
           echo "total=${{ steps.scan.outputs.total }}"
-          test "${{ steps.scan.outputs.contracts }}" = "2" || {
-            echo "::error::expected 2 hook contracts in fixtures"; exit 1; }
+          test "${{ steps.scan.outputs.contracts }}" = "5" || {
+            echo "::error::expected 5 hook contracts in fixtures (GuardedHook, RiskyHook + 3 guard-rule fixtures)"; exit 1; }
           test "${{ steps.scan.outputs.high }}" -ge 1 || {
             echo "::error::expected at least one HIGH from the risky fixture"; exit 1; }
