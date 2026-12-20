@@ -1,0 +1,78 @@
+"""Remote CLI path tests with the GitHub transport stubbed out."""
+import argparse
+import base64
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+import hookguard as cli  # noqa: E402
+
+HOOK_SRC = """// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+import {IHooks} from "v4-core/interfaces/IHooks.sol";
+contract RemoteHook is IHooks {
+    mapping(uint256 => bool) seen;
+    function beforeSwap(bytes32 k) external { seen[1] = true; }
+}
+"""
+
+
+def _args(**over):
+    args = argparse.Namespace(
+        repo="owner/repo", local=False, branch="", paths="",
+        html="", json="", md="", fail_on="never",
+    )
+    for key, value in over.items():
+        setattr(args, key, value)
+    return args
+
+
+class RemoteScan(unittest.TestCase):
+    def test_api_url_has_single_slash(self):
+        self.assertEqual(cli._api_url("repos/o/r"), "https://api.github.com/repos/o/r")
+        self.assertEqual(cli._api_url("/repos/o/r"), "https://api.github.com/repos/o/r")
+
+    def test_scan_owner_repo_end_to_end(self):
+        calls = []
+
+        def fake_api(path, tries=None):
+            calls.append(path)
+            if path.endswith("repos/owner/repo"):
+                return {"default_branch": "main"}
+            if "/git/trees/" in path:
+                return {"tree": [
+                    {"path": "src/RemoteHook.sol", "type": "blob"},
+                    {"path": "test/RemoteHook.t.sol", "type": "blob"},
+                ]}
+            if "/contents/" in path:
+                return {"content": base64.b64encode(HOOK_SRC.encode()).decode()}
+            raise AssertionError("unexpected path " + path)
+
+        original = cli.api
+        cli.api = fake_api
+        try:
+            code = cli.cmd_scan(_args())
+        finally:
+            cli.api = original
+
+        self.assertEqual(code, 0)
+        self.assertIn("repos/owner/repo", calls)
+        self.assertTrue(any("/git/trees/" in c for c in calls))
+
+    def test_unknown_repo_exits_2(self):
+        def failing_api(path, tries=None):
+            raise RuntimeError("HTTP Error 404")
+
+        original = cli.api
+        cli.api = failing_api
+        try:
+            code = cli.cmd_scan(_args(repo="owner/missing"))
+        finally:
+            cli.api = original
+
+        self.assertEqual(code, 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

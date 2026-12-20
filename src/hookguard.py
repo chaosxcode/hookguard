@@ -29,12 +29,18 @@ BAND_CLASS = {"LOW": "s-low", "MODERATE": "s-moderate",
 SEV_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2, "INFO": 3}
 
 
+def _api_url(path):
+    # Callers pass paths like "repos/owner/repo" with or without a leading
+    # slash; never glue them straight onto the host.
+    return "https://api.github.com/" + path.lstrip("/")
+
+
 def api(path, tries=None):
     """GitHub REST -- stdlib first, alternating with curl as transports.
     GITHUB_TOKEN raises rate limits; unauthenticated works for light use.
     Some networks degrade python's TLS path intermittently while curl
     succeeds (and vice versa), so we alternate and remember what worked."""
-    url = "https://api.github.com" + path
+    url = _api_url(path)
     headers = {"User-Agent": "hookguard-scanner", "Accept": "application/json"}
     tok = os.environ.get("GITHUB_TOKEN") or os.environ.get("HG_GITHUB_TOKEN")
     if tok:
@@ -272,10 +278,12 @@ def cmd_scan(args):
     repo = repo.removesuffix(".git")
     if "github.com/" in repo:
         repo = repo.split("github.com/", 1)[1].strip("/")
-    ref = args.branch or resolve_default_branch(repo)
-    if not gh_json(f"repos/{repo}"):
+    try:
+        repo_info = api(f"repos/{repo}")
+    except Exception:                                   # noqa: BLE001
         print(f"error: repo {repo} not found or inaccessible", file=sys.stderr)
         return 2
+    ref = args.branch or (repo_info or {}).get("default_branch", "main")
 
     files = list_sol_files(repo, ref)
     if args.paths:
