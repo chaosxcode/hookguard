@@ -58,7 +58,7 @@ Prefer zero-install? Scan right in the browser — code never leaves your tab:
 
 Starting a new hook project? Use [hookguard-example](https://github.com/chaosxcode/hookguard-example) — a minimal starter with HookGuard CI preinstalled, scanning clean by design.
 
-Auto-detects hook directories, prints findings with an itemized risk score,
+Auto-detects hook directories, prints findings with an itemized triage score,
 and writes a standalone HTML report. `--fail-on HIGH` exits non-zero for
 pipeline use.
 

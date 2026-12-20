@@ -60,9 +60,9 @@ ships the receipt.
 |---|---|
 | `high` | source analysis **and** runtime-bytecode analysis both contributed |
 | `medium` | exactly one evidence layer contributed |
-| `low` | verdict rests on address metadata alone |
+| `low` | assessment rests on address metadata alone |
 
-Consumers MUST treat confidence as part of the verdict. A HIGH-band / low-
+Consumers MUST treat confidence as part of the assessment. A HIGH-band / low-
 confidence record is a prompt for review, not a rating.
 
 ### signals.permissionBitLayout
