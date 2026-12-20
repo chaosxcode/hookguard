@@ -77,6 +77,14 @@ class RemoteScan(unittest.TestCase):
 
         self.assertEqual(code, 2)
 
+    def test_choose_paths_prefers_conventional_dirs(self):
+        files = ["script/Deploy.sol", "src/MyHook.sol", "src/lib/Math.sol"]
+        self.assertEqual(cli.choose_paths(files),
+                         ["src/MyHook.sol", "src/lib/Math.sol"])
+        self.assertEqual(cli.choose_paths(["contracts/Hook.sol", "readme.sol"]),
+                         ["contracts/Hook.sol"])
+        self.assertEqual(cli.choose_paths([]), [])
+
     def test_file_cap_is_reported_not_silent(self):
         def fake_api(path, tries=None):
             return {"content": base64.b64encode(b"// x").decode()}
