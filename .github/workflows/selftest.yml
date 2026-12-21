@@ -14,13 +14,19 @@ jobs:
   fixtures:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.x'
 
       - name: Rule unit tests
         run: python3 -m unittest discover -s tests -v
+
+      - name: JS port parity
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+      - run: node tests/parity.cjs
 
       - name: Guarded hook must produce zero findings
         run: |
@@ -73,7 +79,7 @@ jobs:
     # Uses the action exactly the way a consumer would, against the fixtures.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: scan
         uses: ./
         with:
@@ -86,7 +92,7 @@ jobs:
           echo "contracts=${{ steps.scan.outputs.contracts }}"
           echo "high=${{ steps.scan.outputs.high }}"
           echo "total=${{ steps.scan.outputs.total }}"
-          test "${{ steps.scan.outputs.contracts }}" = "2" || {
-            echo "::error::expected 2 hook contracts in fixtures"; exit 1; }
+          test "${{ steps.scan.outputs.contracts }}" = "5" || {
+            echo "::error::expected 5 hook contracts in fixtures (GuardedHook, RiskyHook + 3 guard-rule fixtures)"; exit 1; }
           test "${{ steps.scan.outputs.high }}" -ge 1 || {
             echo "::error::expected at least one HIGH from the risky fixture"; exit 1; }

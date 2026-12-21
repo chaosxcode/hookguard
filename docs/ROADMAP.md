@@ -34,7 +34,7 @@ numbers.
 
 - ✅ SHIPPED — Library-aware validation (sibling delegation + zero-state guards; auto-clears the Bunni pattern).
 - ~~**Library-aware corpus analysis.**~~ BunniHook was flagged and then manually cleared because its guard lives in `BunniHookLogic`, not the analyzed file. Corpus fetch should follow imports into sibling files of the same bundle; scanner validation checks should see them.
-- **Bytecode pass v2: prove upgradeability instead of implying it.** For each `DELEGATECALL`, classify the target: storage-derived (live-upgradeable in practice) vs constant (fixed delegation — and in shared-code families, one implementation serving every clone). This upgrades Finding 2 of the bytecode pass from opcode-presence to mechanism.
+- ✅ SHIPPED — **Bytecode pass v2: prove upgradeability instead of implying it.** For each `DELEGATECALL`, classify the target: storage-derived (live-upgradeable in practice) vs constant (fixed delegation — and in shared-code families, one implementation serving every clone). This upgrades Finding 2 of the bytecode pass from opcode-presence to mechanism.
 - **Wave-3 outreach cohort.** After a registry resync, whoever is *still* unregistered with 2+ pools becomes the next cohort; channels via deployer fields, contract natspec contacts, and code search.
 
 ### Needs an unsandboxed shell

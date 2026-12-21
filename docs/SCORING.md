@@ -1,8 +1,10 @@
 # How HookGuard scores hooks
 
-Every hook in the [status feed](status/index.html) carries a risk score from
-0–100 plus a confidence tier. This page is the complete rulebook — there is
-no hidden term anywhere in the pipeline.
+Every hook in the [status feed](status/index.html) carries a triage score from
+0–100 plus a confidence tier. It is a triage signal for review, **not a
+security verdict and not an underwriting score**. This page is the complete
+rulebook for how it is computed — there is no hidden term anywhere in the
+pipeline.
 
 ## Design rules
 
@@ -12,7 +14,7 @@ no hidden term anywhere in the pipeline.
    proven badness: an unaudited hook is *unknown*, priced cheaply; a
    delegate into unreadable bytecode is *demonstrated*, priced heavily.
 3. **Confidence travels with score.** `high` confidence means source and
-   bytecode layers both contributed; `low` means the verdict rests on thin
+   bytecode layers both contributed; `low` means the signal rests on thin
    evidence. Consumers should read both fields.
 4. **Author responses rewrite history.** A maintainer confirming a pattern
    was intended subtracts points; a false positive is removed and recorded
@@ -49,7 +51,7 @@ no hidden term anywhere in the pipeline.
 
 - It does not claim vulnerability. A HIGH-band hook may be perfectly sound;
   the score says "here is everything unverifiable about it", which is what
-  an underwriter needs priced.
+  a reviewer needs triaged.
 - It does not reward good behavior it cannot measure. An audited, verified,
   registered hook simply accrues no penalties — the floor is zero, not
   praise.

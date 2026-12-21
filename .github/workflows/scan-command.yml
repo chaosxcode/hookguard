@@ -25,9 +25,9 @@ jobs:
       github.event.comment.user.type != 'Bot'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.x"
 
@@ -63,34 +63,47 @@ jobs:
       - name: Scan
         id: scan
         if: steps.target.outputs.target != ''
-        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET: ${{ steps.target.outputs.target }}
         run: |
+          # Retry transient API outages, but never hide a real failure: the
+          # last error is kept for the report step and the job goes red.
           for attempt in 1 2; do
-            python3 src/hookguard.py scan "$TARGET" --md /tmp/report.md --json /tmp/r.json && exit 0
-            echo "attempt $attempt failed; transient API outages happen"
+            if python3 src/hookguard.py scan "$TARGET" --md /tmp/report.md --json /tmp/r.json 2>/tmp/scan.err; then
+              exit 0
+            fi
+            cp /tmp/scan.err /tmp/scan.err.last
+            echo "attempt $attempt failed:"
+            tail -5 /tmp/scan.err || true
             [ "$attempt" = "2" ] || sleep 45
           done
           exit 1
 
       - name: Post report
-        if: steps.target.outputs.target != ''
-        uses: actions/github-script@v7
+        if: steps.target.outputs.target != '' && !cancelled()
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
             const fs = require('fs');
             const target = '${{ steps.target.outputs.target }}';
-            let body;
+            let body, failed = false;
             try {
               body = fs.readFileSync('/tmp/report.md', 'utf8');
               body += `\n\n<sub>Requested by @${{ github.event.comment.user.login }} · regenerate anytime with \`pip install hookguard\`</sub>`;
             } catch {
-              body = `⚠️ Could not complete the scan of \`${target}\` — the repository may be private, empty of Solidity hooks, or the API was unreachable.`;
+              failed = true;
+              let detail = '';
+              try {
+                detail = fs.readFileSync('/tmp/scan.err.last', 'utf8').trim().split('\n').slice(-12).join('\n');
+              } catch {}
+              body = `⚠️ Could not complete the scan of \`${target}\`.\n\n` +
+                `\`\`\`\n${detail || 'no error output captured'}\n\`\`\`\n` +
+                `Common causes: the repository is private, has no Solidity hooks, or GitHub's API was unreachable.`;
             }
             await github.rest.issues.createComment({
               ...context.repo,
               issue_number: 2,
               body
             });
+            if (failed) core.setFailed(`hookguard scan failed for ${target}`);

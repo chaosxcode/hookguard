@@ -149,6 +149,24 @@ def compute_score(signals):
             "factors": sorted(factors, key=lambda f: -abs(f["delta"]))}
 
 
+def bytecode_signals(record, *, registered, opaque_targets):
+    """Turn one bytecode-pass record into compute_score() signals.
+
+    A constant DELEGATECALL target is only 'opaque' when the bytecode pass
+    actually failed to find published source for it. Charging the opaque
+    weight to every constant target overstated fixed-but-readable proxies."""
+    dt = record.get("delegatecallTargets") or {}
+    targets = dt.get("constantTargets", []) if dt.get("kind") == "constant" else []
+    return {
+        "source_checked_and_missing": True,
+        "delegatecall_targets": dt,
+        "opaque_implementations": [t for t in targets if t in opaque_targets],
+        "selfdestruct": record.get("selfdestruct"),
+        "permission_bits": bin(int(record["address"], 16) & 0x3FFF).count("1"),
+        "registered": registered,
+    }
+
+
 def _demo():
     """Score everything we know, print the top of the risk table."""
     sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -181,16 +199,11 @@ def _demo():
         addr = h["address"].lower()
         if any(r["address"] == addr for r in results):
             continue                                   # source layer already scored
-        dt = h.get("delegatecallTargets") or {}
-        opaque = dt.get("constantTargets", []) if dt.get("kind") == "constant" else []
-        s = compute_score({
-            "source_checked_and_missing": True,
-            "delegatecall_targets": dt,
-            "opaque_implementations": opaque,
-            "selfdestruct": h.get("selfdestruct"),
-            "permission_bits": bin(int(h["address"], 16) & 0x3FFF).count("1"),
-            "registered": ("unichain", addr) in registered,
-        })
+        s = compute_score(bytecode_signals(
+            h,
+            registered=("unichain", addr) in registered,
+            opaque_targets=set(bc_all.get("opaqueImplementations") or []),
+        ))
         s.update({"chain": "unichain", "address": addr, "name": h.get("name") or ""})
         results.append(s)
 

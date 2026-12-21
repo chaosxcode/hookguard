@@ -78,6 +78,17 @@ def body_of(src, brace_pos):
         i += 1
     return src[brace_pos:]
 
+def perms_block(src, pos=0):
+    """Brace-matched body of getHookPermissions(), searched from pos.
+
+    The old `... \\{(.*?)\\n\\s*}` regex stopped at the first closing brace at
+    line start, so a nested block inside the permissions body truncated it."""
+    m = re.search(r'function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{', src[pos:])
+    if not m:
+        return None
+    start = pos + m.end() - 1
+    return body_of(src, start), start
+
 def is_inert(sig, body):
     """True if a callback cannot desync anything.
 
@@ -118,7 +129,8 @@ def is_inert(sig, body):
     return True
 
 def _analyze_all(path):
-    raw = open(path, encoding='utf-8', errors='ignore').read()
+    with open(path, encoding='utf-8', errors='ignore') as fh:
+        raw = fh.read()
     src = strip_comments(raw)
     # Only analyse things that ARE hooks. Matching a bare mention of IHooks is
     # far too loose: verified-source bundles ship the whole project, so sibling
@@ -159,8 +171,8 @@ def _analyze_all(path):
     # Structural match: a real getHookPermissions body, never the abstract
     # declaration above it (whose trailing ';' used to let the match adopt a
     # distant brace and silently drop every declared permission).
-    perms = re.search(r'function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{(.*?)\n\s*\}', src, re.S)
-    pblock = perms.group(2) if perms else ''
+    pb = perms_block(src)
+    pblock = pb[0] if pb else ''
     declared = {c: bool(re.search(rf'\b{c}\s*:\s*true', pblock)) for c in CALLBACKS}
     ret_delta = {k: bool(re.search(rf'\b{k}\s*:\s*true', pblock)) for k in
                  ['beforeSwapReturnsDelta','afterSwapReturnsDelta',
@@ -200,14 +212,23 @@ def _analyze_all(path):
             for sf in glob.glob(os.path.join(dirpath, '*.sol')):
                 if os.path.abspath(sf) == os.path.abspath(path):
                     continue
-                st = strip_comments(open(sf, encoding='utf-8', errors='ignore').read())
+                with open(sf, encoding='utf-8', errors='ignore') as fh:
+                    st = strip_comments(fh.read())
                 if re.search(rf'\b(contract|library|abstract contract)\s+{target}\b', st):
                     sibling += '\n' + st
 
     # R1 permissionless pool attachment: anyone can create a pool pointing at this hook
     validation_view = src + sibling
+    # A gate is evidence only when it looks like one: the allowlist-style word
+    # inside a conditional/revert/modifier, or a pool-id comparison. A bare
+    # mention (`using PoolIdLibrary`, a comment-adjacent constant, a mapping
+    # name) used to silence this rule without gating anything.
+    GATE_WORDS = r'(allowlist|allowList|whitelist|authorizedPool|validPool|onlyValidPool)'
+    gate_used = re.search(rf'(if|require|revert|assert|modifier|only)\b[^;]{{0,200}}?{GATE_WORDS}',
+                          validation_view, re.I) is not None
+    pool_id_compared = re.search(r'poolId\s*(==|!=)', validation_view, re.I) is not None
     if not declared.get('beforeInitialize') and \
-       not re.search(r'(allowlist|allowList|whitelist|authorizedPool|validPool|onlyValidPool|poolId\s*==|PoolIdLibrary\.toId)', validation_view, re.I) and \
+       not gate_used and not pool_id_compared and \
        not _validates_pool(validation_view):
         # Severity is driven by what an attacker-created pool could actually corrupt.
         # A stateless observer hook is fine being permissionless — that is often the design.
@@ -226,7 +247,7 @@ def _analyze_all(path):
                 'Any pool may attach this hook (no beforeInitialize gate). No funds or per-pool state detected, so '
                 'this is likely intentional — confirm it is.', decl_line))
 
-    # R2 callbacks lacking the PoolManager guard (only matters if not using BaseHook)
+    # R2 callbacks lacking the PoolManager guard
     #
     # Guard detection is structural, because the same check is spelled at least
     # six ways in the wild: BaseHook itself, OpenZeppelin's onlyPoolManager,
@@ -235,7 +256,14 @@ def _analyze_all(path):
     # `if (msg.sender != poolManager) revert`), and internal assert helpers.
     # What matters is whether SOMEONE OTHER than a trusted caller can reach the
     # callback -- not which spelling sent them away.
-    uses_basehook = bool(re.search(r'\bis\b[^{]*BaseHook', src))
+    #
+    # Inheriting BaseHook is NOT a blanket guard. BaseHook's callbacks carry
+    # onlyPoolManager, but an override REPLACES that function, modifiers
+    # included: `function beforeSwap(...) external override { ... }` with no
+    # guard and no super call is as exposed as a hook that never inherited it.
+    # Only an override that calls super.<callback>( reuses the guarded base
+    # implementation. A mere import or mention of BaseHook proves nothing.
+    inherits_basehook = bool(re.search(r'\bis\b[^{;]*\bBaseHook\b', src))
 
     def fn_impl(name):
         """Match a real implementation of `function <name>`, never a bare
@@ -246,6 +274,18 @@ def _analyze_all(path):
 
     # Every modifier body, plus any short internal function whose whole job is
     # comparing msg.sender (assert-style guards live there).
+    def caller_gate(text):
+        """A msg.sender comparison only counts when it pins the caller to the
+        pool manager (or a manager-ish reference). `msg.sender != attacker`
+        restricts nothing -- it is not a guard."""
+        for m in re.finditer(r'msg\.sender\s*(?:==|!=)([^\n;]*)', text):
+            rhs = m.group(1).lower()
+            if ('poolmanager' in rhs.replace('_', '')
+                    or 'manager' in rhs
+                    or re.search(r'(?<![a-z])pm(?![a-z])', rhs)):
+                return True
+        return False
+
     mod_bodies, auth_helpers = {}, set()
     for m in re.finditer(r'modifier\s+(\w+)\s*(\([^)]*\))?\s*\{', src):
         mod_bodies[m.group(1)] = body_of(src, m.end() - 1)
@@ -254,7 +294,7 @@ def _analyze_all(path):
         if nm in mod_bodies or nm in CALLBACKS or nm == 'constructor':
             continue
         fb = body_of(src, m.end() - 1)
-        if len(fb) <= 600 and re.search(r'msg\.sender\s*(==|!=)', fb):
+        if len(fb) <= 600 and caller_gate(fb):
             auth_helpers.add(nm)
 
     KEYWORDS = {'external', 'public', 'internal', 'private', 'pure', 'view',
@@ -264,52 +304,72 @@ def _analyze_all(path):
         """True if this callback restricts its caller somehow."""
         applied = {t for t in re.findall(r'[A-Za-z_]\w*', sigtail)} - KEYWORDS
         for t in applied & set(mod_bodies):
-            if re.search(r'msg\.sender\s*(==|!=)', mod_bodies[t]):
-                return True                              # any caller gate beats "anyone"
+            if caller_gate(mod_bodies[t]):
+                return True                              # pins the caller, not just "not attacker"
+            if any(re.search(rf'\b{h}\s*\(', mod_bodies[t]) for h in auth_helpers):
+                return True
+        for t in applied - set(mod_bodies):
+            # Defined elsewhere (e.g. BaseHook's onlyPoolManager): the name is
+            # the only evidence available, so accept an explicit one.
             if 'poolmanager' in t.lower().replace('_', ''):
-                return True                              # named for what it checks
-        if re.search(r'msg\.sender\s*(==|!=)\s*[^\s;]', body):
+                return True
+        if caller_gate(body):
             return True                                  # inline comparison, either polarity
         return any(re.search(rf'\b{h}\s*\(', body) for h in auth_helpers)
 
-    if not uses_basehook:
-        for c in CALLBACKS:
-            m = fn_impl(c)
-            if not m:
-                continue
-            body = body_of(src, m.end() - 1)
-            if guarded(m.group(1), body):
-                continue
-            if is_inert(m.group(0), body):
-                continue
-            F.append(('HIGH','MISSING_POOLMANAGER_GUARD',
-                f'{c}() has no onlyPoolManager-style guard and the contract does not inherit BaseHook. '
-                'Anyone can call the callback directly and desync hook state.', line_of(src, m.start())))
+    for c in CALLBACKS:
+        m = fn_impl(c)
+        if not m:
+            continue
+        if not re.search(r'\b(external|public)\b', m.group(1)):
+            continue                                     # internal helper: not reachable by an attacker
+        body = body_of(src, m.end() - 1)
+        if guarded(m.group(1), body):
+            continue
+        if re.search(rf'\bsuper\s*\.\s*_?{c}\s*\(', body):
+            continue                                     # base implementation (and its modifiers) runs
+        if is_inert(m.group(0), body):
+            continue
+        hint = ('inherits BaseHook, but the override replaces the guarded base implementation'
+                if inherits_basehook else 'the contract does not inherit BaseHook')
+        F.append(('HIGH','MISSING_POOLMANAGER_GUARD',
+            f'{c}() has no onlyPoolManager-style guard and {hint}. '
+            'Anyone can call the callback directly and desync hook state.', line_of(src, m.start())))
+
+    def callback_body(cb):
+        """Brace-matched body of the first `function <cb>` implementation.
+
+        The old `function ... .*?\\n\\s*}` regex stopped at the first closing
+        brace at line start -- an inner block -- so a callback with nested
+        blocks was only half-read. Returns (body, body_start, signature_tail)."""
+        m = re.search(rf'function\s+_?{cb}\s*\([^)]*\)([^;{{]*)\{{', src)
+        if not m:
+            return None, 0, ''
+        return body_of(src, m.end() - 1), m.end() - 1, m.group(1)
 
     # R3 return-delta declared but callback never returns a non-zero delta (or vice versa)
     if ret_delta['beforeSwapReturnsDelta']:
-        body = re.search(r'function\s+_?beforeSwap\s*\(.*?\n\s*\}', src, re.S)
-        if body and not re.search(r'toBeforeSwapDelta|BeforeSwapDelta\s*\(', body.group(0)):
+        b, bstart, _ = callback_body('beforeSwap')
+        if b and not re.search(r'toBeforeSwapDelta|BeforeSwapDelta\s*\(', b):
             F.append(('MEDIUM','DELTA_FLAG_MISMATCH',
                 'beforeSwapReturnsDelta permission declared but beforeSwap does not construct a BeforeSwapDelta. '
-                'Flag/implementation mismatch — the inverse (returning a delta without the flag) makes EVERY swap revert (DoS).', line_of(src, body.start())))
+                'Flag/implementation mismatch — the inverse (returning a delta without the flag) makes EVERY swap revert (DoS).', line_of(src, bstart)))
     for k, cb in [('afterSwapReturnsDelta','afterSwap')]:
         if ret_delta[k]:
-            body = re.search(rf'function\s+_?{cb}\s*\(.*?\n\s*\}}', src, re.S)
-            if body and not re.search(r'return\s*\([^)]*,\s*(?!0\b)', body.group(0)):
-                F.append(('LOW','DELTA_FLAG_UNUSED', f'{k} declared but {cb} appears to always return a zero delta.', line_of(src, body.start())))
+            b, bstart, _ = callback_body(cb)
+            if b and not re.search(r'return\s*\([^)]*,\s*(?!0\b)', b):
+                F.append(('LOW','DELTA_FLAG_UNUSED', f'{k} declared but {cb} appears to always return a zero delta.', line_of(src, bstart)))
 
     # R4 revert-DoS: external dependency inside a required callback with no failure path
     for c in ['beforeSwap','afterSwap']:
         if declared.get(c):
-            body = re.search(rf'function\s+_?{c}\s*\(.*?\n\s*\}}', src, re.S)
-            if body:
-                b = body.group(0)
+            b, bstart, _ = callback_body(c)
+            if b:
                 ext = re.search(r'\b(latestRoundData|getPrice|oracle\.|\.call\(|staticcall|IERC20\([^)]*\)\.(transfer|transferFrom))', b)
                 if ext and 'try ' not in b:
                     F.append(('MEDIUM','REVERT_DOS_RISK',
                         f'{c} makes an external call ({ext.group(1)}) with no try/catch. If the dependency reverts or '
-                        'is paused, every swap on every pool using this hook is bricked — including LP exits.', line_of(src, body.start() + ext.start())))
+                        'is paused, every swap on every pool using this hook is bricked — including LP exits.', line_of(src, bstart + ext.start())))
 
     # R5 unbounded dynamic fee
     if re.search(r'DYNAMIC_FEE_FLAG|updateDynamicLPFee', src):
@@ -328,11 +388,13 @@ def _analyze_all(path):
     if not re.search(r'ReentrancyGuard|nonReentrant|_locked|transient', src):
         for c in CALLBACKS:
             if not declared.get(c): continue
-            body = re.search(rf'function\s+_?{c}\s*\(.*?\n\s*\}}', src, re.S)
-            if body and re.search(r'\.call\{|\.call\(|safeTransfer|transferFrom|\.send\(', body.group(0)):
+            b, bstart, sigtail = callback_body(c)
+            if not b or not re.search(r'\b(external|public)\b', sigtail):
+                continue
+            if re.search(r'\.call\{|\.call\(|safeTransfer|transferFrom|\.send\(', b):
                 F.append(('MEDIUM','REENTRANCY_SURFACE',
                     f'{c} performs a token/native transfer with no reentrancy guard. One hook serves many pools; '
-                    'assume re-entry into this and other pools before the callback sequence completes.', line_of(src, body.start())))
+                    'assume re-entry into this and other pools before the callback sequence completes.', line_of(src, bstart)))
                 break
     base = {'file': path, 'contract': name, 'findings': F,
             'declared': [c for c, v in declared.items() if v],
@@ -373,11 +435,9 @@ def _analyze_all(path):
         span_end = decls[idx + 1][0] if idx + 1 < len(decls) else len(src)
         span_end_line = line_of(src, span_end)
         own = None
-        for pm in re.finditer(r'function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{(.*?)\n\s*\}',
-                              src, re.S):
-            if pm.start() >= dpos:
-                own = pm.group(2)
-                break
+        ob = perms_block(src, dpos)
+        if ob:
+            own = ob[0]
         pd = {c: bool(own and re.search(rf'\b{c}\s*:\s*true', own))
               for c in CALLBACKS}
         prd = {k: bool(own and re.search(rf'\b{k}\s*:\s*true', own)) for k in
@@ -425,7 +485,8 @@ def main(paths):
     print(f"  contracts analysed : {len(results)}")
     print(f"  contracts flagged  : {flagged}")
     print(f"  findings           : HIGH {sev['HIGH']}  MEDIUM {sev['MEDIUM']}  LOW {sev['LOW']}  INFO {sev['INFO']}")
-    json.dump(results, open('out/scan.json','w'), indent=1)
+    with open('out/scan.json', 'w') as fh:
+        json.dump(results, fh, indent=1)
     print("  wrote out/scan.json")
 
 if __name__ == '__main__':

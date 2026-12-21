@@ -103,6 +103,93 @@ class GuardRule(unittest.TestCase):
                "}\n")
         self.assertNotIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
 
+    def test_modifier_checking_non_manager_still_fires(self):
+        # "msg.sender != owner" restricts something, but not the caller set
+        src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"
+               "contract O is IHooks {\n"
+               "  address owner;\n"
+               "  mapping(uint256 => bool) seen;\n"
+               "  modifier onlyOwner() { if (msg.sender != owner) revert No(); _; }\n"
+               "  function beforeSwap(bytes32 k) external onlyOwner { seen[1] = true; }\n"
+               "}\n")
+        self.assertIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
+    def test_inline_address_wrapped_poolmanager_suppresses(self):
+        src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"
+               "contract W is IHooks {\n"
+               "  address poolManager;\n"
+               "  mapping(uint256 => bool) seen;\n"
+               "  function beforeSwap(bytes32 k) external {\n"
+               "    if (msg.sender != address(poolManager)) revert NotPM();\n"
+               "    seen[1] = true;\n"
+               "  }\n}\n")
+        self.assertNotIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
+    def test_internal_callback_helper_not_flagged(self):
+        # e.g. PoolManager's own internal beforeInitialize helper in a bundle:
+        # an attacker cannot call an internal function, so it is not a callback
+        src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"
+               "contract Q is IHooks {\n"
+               "  mapping(uint256 => bool) seen;\n"
+               "  function beforeSwap(bytes32 k) internal { seen[1] = true; }\n"
+               "}\n")
+        self.assertNotIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
+    def test_basehook_mention_without_inheritance_fires(self):
+        # importing BaseHook is not inheriting it
+        src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"
+               'import {BaseHook} from "v4-periphery/BaseHook.sol";\n'
+               "contract N is IHooks {\n"
+               "  mapping(uint256 => bool) seen;\n"
+               "  function beforeSwap(bytes32 k) external { seen[1] = true; }\n"
+               "}\n")
+        self.assertIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
+    def test_basehook_override_without_guard_fires(self):
+        # an override replaces BaseHook's onlyPoolManager-guarded function
+        src = HEAD + """
+contract O is BaseHook {
+    mapping(uint256 => bool) seen;
+    constructor(IPoolManager m) BaseHook(m) {}
+    function beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+        external override returns (bytes4) { seen[1] = true; return this.beforeSwap.selector; }
+}
+"""
+        self.assertIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
+    def test_basehook_override_calling_super_suppresses(self):
+        src = HEAD + """
+contract S is BaseHook {
+    mapping(uint256 => bool) seen;
+    constructor(IPoolManager m) BaseHook(m) {}
+    function beforeSwap(address a, PoolKey calldata k, SwapParams calldata p, bytes calldata d)
+        external override returns (bytes4) { seen[1] = true; return super.beforeSwap(a, k, p, d); }
+}
+"""
+        self.assertNotIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
+    def test_inspectable_modifier_named_poolmanager_without_check_fires(self):
+        # a name is not a guard: the body is right here and never checks the caller
+        src = ("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.20;\n"
+               "contract M is IHooks {\n"
+               "  mapping(uint256 => bool) seen;\n"
+               "  modifier onlyPoolManager() { _; }\n"
+               "  function beforeSwap(bytes32 k) external onlyPoolManager { seen[1] = true; }\n"
+               "}\n")
+        self.assertIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
+    def test_uninspectable_poolmanager_modifier_still_suppresses(self):
+        # inherited from BaseHook: the body is not in this file, name is all we see
+        src = HEAD + """
+contract B is BaseHook {
+    mapping(uint256 => bool) seen;
+    constructor(IPoolManager m) BaseHook(m) {}
+    function beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+        external override onlyPoolManager returns (bytes4) { seen[1] = true; return this.beforeSwap.selector; }
+}
+"""
+        self.assertNotIn("MISSING_POOLMANAGER_GUARD", rules_of(src))
+
 
 class Permissionless(unittest.TestCase):
     def test_stateful_ungated_fires_medium(self):
@@ -118,6 +205,35 @@ contract P is BaseHook {
 }
 """
         self.assertIn("PERMISSIONLESS_ATTACHMENT", rules_of(src))
+
+    def test_bare_toid_mention_does_not_suppress(self):
+        # using PoolIdLibrary without gating anything is not pool validation
+        src = HEAD + PERMS_ALL + """
+contract T is BaseHook {
+    mapping(PoolId => uint256) internal s;
+    constructor(IPoolManager m) BaseHook(m) {}
+    function _beforeSwap(address, PoolKey calldata key, bytes calldata)
+        internal override returns (bytes4, BeforeSwapDelta, uint24) {
+        s[PoolIdLibrary.toId(key)] = 1;
+        return (this.beforeSwap.selector, ZERO, 0);
+    }
+}
+"""
+        self.assertIn("PERMISSIONLESS_ATTACHMENT", rules_of(src))
+
+    def test_allowlist_gate_suppresses(self):
+        src = HEAD + PERMS_ALL + """
+contract A is BaseHook {
+    mapping(PoolId => bool) allowlist;
+    constructor(IPoolManager m) BaseHook(m) {}
+    modifier onlyAllowed(PoolId id) { if (!allowlist[id]) revert NotAllowed(); _; }
+    function _beforeSwap(address, PoolKey calldata key, bytes calldata)
+        internal override onlyAllowed(key.toId()) returns (bytes4, BeforeSwapDelta, uint24) {
+        return (this.beforeSwap.selector, ZERO, 0);
+    }
+}
+"""
+        self.assertNotIn("PERMISSIONLESS_ATTACHMENT", rules_of(src))
 
     def test_zero_state_validation_suppresses(self):
         # Bunni pattern: stored state zero-check revert in a sibling library
@@ -137,6 +253,27 @@ contract P is BaseHook {
         open(f, "w").write(hook)
         r = scanner.analyze(f)
         self.assertEqual([c for _, c, _, _ in r["findings"]], [])
+
+
+class NestedBodies(unittest.TestCase):
+    def test_external_call_after_nested_block_is_seen(self):
+        # the old non-brace-aware regex stopped at the inner block's closing
+        # brace, so a dependency call after it was invisible
+        src = HEAD + PERMS_ALL + """
+contract Nested is BaseHook {
+    uint256 counter;
+    constructor(IPoolManager m) BaseHook(m) {}
+    function beforeSwap(address, PoolKey calldata, SwapParams calldata, bytes calldata)
+        external override returns (bytes4) {
+        if (block.timestamp > 0) {
+            counter += 1;
+        }
+        oracle.getPrice();
+        return this.beforeSwap.selector;
+    }
+}
+"""
+        self.assertIn("REVERT_DOS_RISK", rules_of(src))
 
 
 class InertCallbacks(unittest.TestCase):

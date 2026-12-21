@@ -107,10 +107,13 @@
 
         // structural permissions body — first match at or after this decl
         let pblock = '';
-        const pr = /function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{(.*?)\n\s*\}/gs;
+        const pr = /function\s+getHookPermissions\s*\([^)]*\)([^;{]*)\{/g;
         let pm;
         while ((pm = pr.exec(src))) {
-          if (pm.index >= d.pos - name.length - 20) { pblock = pm[2]; break; }
+          if (pm.index >= d.pos - name.length - 20) {
+            pblock = bodyOf(src, pm.index + pm[0].length - 1);
+            break;
+          }
         }
         const declared = {};
         CALLBACKS.forEach(c => declared[c] = new RegExp('\\b' + c + '\\s*:\\s*true').test(pblock));
@@ -150,8 +153,12 @@
         chaseSiblings();
 
         // ---- R1 ----
-        const allowlisted = /(allowlist|allowList|whitelist|authorizedPool|validPool|onlyValidPool|poolId\s*==|PoolIdLibrary\.toId)/i.test(view);
-        if (!declared['beforeInitialize'] && !allowlisted && !validatesPool(view)) {
+        // A gate is evidence only when it looks like one: allowlist-style word
+        // inside a conditional/revert/modifier, or a pool-id comparison.
+        const gateWords = '(allowlist|allowList|whitelist|authorizedPool|validPool|onlyValidPool)';
+        const gateUsed = new RegExp('(if|require|revert|assert|modifier|only)\\b[^;]{0,200}?' + gateWords, 'i').test(view);
+        const poolIdCompared = /poolId\s*(==|!=)/i.test(view);
+        if (!declared['beforeInitialize'] && !gateUsed && !poolIdCompared && !validatesPool(view)) {
           const holdsFunds = /(safeTransfer|transferFrom|\.transfer\(|take\(|settle\(|mint\(|burn\()/.test(src);
           const poolState = /mapping\s*\(\s*PoolId/.test(src);
           if (holdsFunds || poolState)
@@ -163,7 +170,21 @@
         }
 
         // ---- R2 guard detection ----
-        const usesBasehook = /\bis\b[^{]*BaseHook/.test(view);
+        // Inheriting BaseHook is not a blanket guard: an override replaces the
+        // guarded base function (modifiers included) unless it calls super.
+        const inheritsBasehook = /\bis\b[^{;]*\bBaseHook\b/.test(src);
+        // A msg.sender comparison only counts when it pins the caller to the
+        // pool manager (or a manager-ish reference); "!= attacker" is no guard.
+        function callerGate(text) {
+          const re = /msg\.sender\s*(?:==|!=)([^\n;]*)/g;
+          let m;
+          while ((m = re.exec(text))) {
+            const rhs = m[1].toLowerCase();
+            if (rhs.replace(/_/g, '').includes('poolmanager') || rhs.includes('manager') ||
+                /(^|[^a-z])pm([^a-z]|$)/.test(rhs)) return true;
+          }
+          return false;
+        }
         const modBodies = {}, authHelpers = new Set(), internalBodies = {};
         let mm;
         const modRe = /modifier\s+(\w+)\s*(?:\([^)]*\))?\s*\{/g;
@@ -174,7 +195,7 @@
           const fb = bodyOf(src, mm.index + mm[0].length - 1);
           internalBodies[nm] = fb;
           if (!(nm in modBodies) && !CALLBACKS.includes(nm) && nm !== 'constructor') {
-            if (fb.length <= 600 && /msg\.sender\s*(==|!=)/.test(fb)) authHelpers.add(nm);
+            if (fb.length <= 600 && callerGate(fb)) authHelpers.add(nm);
           }
         }
         const KEYWORDS = new Set(['external','public','internal','private','pure','view',
@@ -183,49 +204,65 @@
         function guarded(sigtail, body) {
           const applied = new Set((sigtail.match(/[A-Za-z_]\w*/g) || []).filter(x => !KEYWORDS.has(x)));
           for (const t of applied) {
-            if (t in modBodies && /msg\.sender\s*(==|!=)/.test(modBodies[t])) return true;
-            if (t.toLowerCase().replace(/_/g, '').includes('poolmanager')) return true;
+            if (t in modBodies) {
+              // body visible: it must actually pin the caller
+              if (callerGate(modBodies[t])) return true;
+              for (const h of authHelpers)
+                if (new RegExp('\\b' + h + '\\s*\\(').test(modBodies[t])) return true;
+            } else if (t.toLowerCase().replace(/_/g, '').includes('poolmanager')) {
+              return true;   // defined elsewhere (e.g. BaseHook): name is all we see
+            }
           }
-          if (/msg\.sender\s*(==|!=)\s*[^\s;]/.test(body)) return true;
+          if (callerGate(body)) return true;
           for (const h of authHelpers)
             if (new RegExp('\\b' + h + '\\s*\\(').test(body)) return true;
           return false;
         }
 
-        if (!usesBasehook) {
-          for (const c of CALLBACKS) {
-            const m2 = new RegExp('function\\s+' + c + '\\s*\\([^)]*\\)([^;{]*)\\{').exec(src);
-            if (!m2) continue;
-            const body = bodyOf(src, m2.index + m2[0].length - 1);
-            if (guarded(m2[1], body)) continue;
-            if (isInert(m2[0], body)) continue;
-            F.push({ sev: 'HIGH', rule: 'MISSING_POOLMANAGER_GUARD', line: lineOf(src, m2.index),
-              msg: c + '() has no onlyPoolManager-style guard and the contract does not inherit BaseHook.' });
-          }
+        for (const c of CALLBACKS) {
+          const m2 = new RegExp('function\\s+' + c + '\\s*\\([^)]*\\)([^;{]*)\\{').exec(src);
+          if (!m2) continue;
+          if (!/\b(external|public)\b/.test(m2[1])) continue;   // internal helper: unreachable
+          const body = bodyOf(src, m2.index + m2[0].length - 1);
+          if (guarded(m2[1], body)) continue;
+          if (new RegExp('\\bsuper\\s*\\.\\s*_?' + c + '\\s*\\(').test(body)) continue;
+          if (isInert(m2[0], body)) continue;
+          const hint = inheritsBasehook
+            ? 'inherits BaseHook, but the override replaces the guarded base implementation'
+            : 'the contract does not inherit BaseHook';
+          F.push({ sev: 'HIGH', rule: 'MISSING_POOLMANAGER_GUARD', line: lineOf(src, m2.index),
+            msg: c + '() has no onlyPoolManager-style guard and ' + hint +
+              '. Anyone can call the callback directly and desync hook state.' });
         }
 
         // ---- R3 ----
+        function callbackBody(cb) {
+          const m = new RegExp('function\\s+_?' + cb + '\\s*\\([^)]*\\)([^;{]*)\\{').exec(src);
+          if (!m) return [null, 0, ''];
+          const start = m.index + m[0].length - 1;
+          return [bodyOf(src, start), start, m[1]];
+        }
         if (retDelta['beforeSwapReturnsDelta']) {
-          const b = /function\s+_?beforeSwap\s*\(.*?\n\s*\}/s.exec(src);
-          if (b && !/toBeforeSwapDelta|BeforeSwapDelta\s*\(/.test(b[0]))
-            F.push({ sev: 'MEDIUM', rule: 'DELTA_FLAG_MISMATCH', line: lineOf(src, b.index),
+          const [b, bstart] = callbackBody('beforeSwap');
+          if (b && !/toBeforeSwapDelta|BeforeSwapDelta\s*\(/.test(b))
+            F.push({ sev: 'MEDIUM', rule: 'DELTA_FLAG_MISMATCH', line: lineOf(src, bstart),
               msg: 'beforeSwapReturnsDelta declared but beforeSwap does not construct a BeforeSwapDelta.' });
         }
         if (retDelta['afterSwapReturnsDelta']) {
-          const b = /function\s+_?afterSwap\s*\(.*?\n\s*\}/s.exec(src);
-          if (b && !/return\s*\([^)]*,\s*(?!0\b)/.test(b[0]))
-            F.push({ sev: 'LOW', rule: 'DELTA_FLAG_UNUSED', line: lineOf(src, b.index),
+          const [b, bstart] = callbackBody('afterSwap');
+          if (b && !/return\s*\([^)]*,\s*(?!0\b)/.test(b))
+            F.push({ sev: 'LOW', rule: 'DELTA_FLAG_UNUSED', line: lineOf(src, bstart),
               msg: 'afterSwapReturnsDelta declared but afterSwap appears to always return zero delta.' });
         }
 
         // ---- R4 ----
         for (const c of ['beforeSwap', 'afterSwap']) {
           if (!declared[c]) continue;
-          const b = new RegExp('function\\s+_?' + c + '\\s*\\(.*?\\n\\s*\\}', 's').exec(src);
+          const [b, bstart] = callbackBody(c);
           if (!b) continue;
-          const ext = /\b(latestRoundData|getPrice|oracle\.|\.call\(|staticcall|IERC20\([^)]*\)\.(transfer|transferFrom))/.exec(b[0]);
-          if (ext && !/try /.test(b[0]))
-            F.push({ sev: 'MEDIUM', rule: 'REVERT_DOS_RISK', line: lineOf(src, b.index + ext.index),
+          const ext = /\b(latestRoundData|getPrice|oracle\.|\.call\(|staticcall|IERC20\([^)]*\)\.(transfer|transferFrom))/.exec(b);
+          if (ext && !/try /.test(b))
+            F.push({ sev: 'MEDIUM', rule: 'REVERT_DOS_RISK', line: lineOf(src, bstart + ext.index),
               msg: c + ' makes an external call with no try/catch — failing dependency bricks every swap.' });
         }
 
@@ -244,9 +281,10 @@
         if (!/ReentrancyGuard|nonReentrant|_locked|transient/.test(src)) {
           for (const c of CALLBACKS) {
             if (!declared[c]) continue;
-            const b = new RegExp('function\\s+_?' + c + '\\s*\\(.*?\\n\\s*\\}', 's').exec(src);
-            if (b && /\.call\{|\.call\(|safeTransfer|transferFrom|\.send\(/.test(b[0])) {
-              F.push({ sev: 'MEDIUM', rule: 'REENTRANCY_SURFACE', line: lineOf(src, b.index),
+            const [b, bstart, sigtail] = callbackBody(c);
+            if (!b || !/\b(external|public)\b/.test(sigtail)) continue;
+            if (/\.call\{|\.call\(|safeTransfer|transferFrom|\.send\(/.test(b)) {
+              F.push({ sev: 'MEDIUM', rule: 'REENTRANCY_SURFACE', line: lineOf(src, bstart),
                 msg: c + ' performs a token/native transfer with no reentrancy guard.' });
               break;
             }

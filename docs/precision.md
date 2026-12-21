@@ -301,3 +301,68 @@ findings was measuring Solidity style, not security.
   false-positive rate
 - Bytecode-level analysis for the hooks that publish nothing — the 25
   unverified Unichain hooks this corpus can never reach
+
+## Correction: inheriting BaseHook is not a guard (2026-12-20)
+
+Found while reading an external review (PoolPartyLabs' `hookrisk` research
+note, 2026-09-12), which pointed out that `MISSING_POOLMANAGER_GUARD` was
+switched off wholesale by any `is …BaseHook` substring. That was wrong in both
+directions:
+
+- **An override replaces the guarded base function, modifiers included.**
+  `function beforeSwap(...) external override { ... }` on a BaseHook-derived
+  hook has no `onlyPoolManager` unless it declares one or calls `super`. The
+  old rule never looked once BaseHook appeared anywhere in the file.
+- **A name is not a guard.** A locally defined modifier called
+  `onlyPoolManager` counted as proof even when its body (right there in the
+  file) never compared `msg.sender`.
+
+What changed:
+
+- the callback is checked whether or not BaseHook is inherited; an override
+  that calls `super.<callback>(` is the one legitimate reuse of the base guard
+- a modifier whose body is visible must actually compare `msg.sender` (directly
+  or through a short auth helper); an uninspectable modifier (defined outside
+  the file, e.g. BaseHook's own) is still accepted by name because the name is
+  the only evidence available
+- a mere import or mention of BaseHook no longer silences anything
+
+New fixtures pin the four edges: `BaseHookOverride.sol` (fires),
+`FakePoolManagerModifier.sol` (fires), plus unit tests for the
+super-call suppression and the uninspectable-modifier acceptance. The JS port
+carries the same change and the parity harness now includes both fixtures.
+
+### Follow-up: a caller comparison is not a caller gate
+
+The same review noted that *any* `msg.sender` comparison counted as a guard.
+`msg.sender != attacker` restricts nothing meaningful. A comparison now counts
+only when the other side names the pool manager (or a manager-ish reference:
+`manager`, `…_pm`, `address(poolManager)`). The same test applies to modifier
+bodies and to the short auth helpers the rule discovers, and to the JS port.
+`NonManagerGuard.sol` pins it: an `onlyOwner` modifier on a callback is still
+flagged.
+
+### Follow-up: internal helpers are not callbacks
+
+Re-scanning the corpus after the guard corrections surfaced 15 hits that turned
+out to be v4-core's own internal helpers (`beforeInitialize(IHooks self, …)`
+inside a bundled `PoolManager`), attributed to a contract the bundle defines
+above the actual hook. An internal function cannot be called by an attacker, so
+the rule now only considers `external`/`public` callbacks. With that, the
+current corpus (315 contracts) yields **0** `MISSING_POOLMANAGER_GUARD`
+findings, the same as the pre-correction rule on the same corpus - the table
+above was measured on an earlier corpus snapshot and is not being revised, only
+annotated.
+
+### Follow-up: a mention is not a gate
+
+The same review noted that R1 (`PERMISSIONLESS_ATTACHMENT`) was silenced by any
+`allowlist`-style word or any `PoolIdLibrary.toId` occurrence anywhere in the
+bundle. A hook that merely computes pool ids, or has a mapping named
+`allowlist`, was treated as if it validated pools. Suppression now requires
+gate-like evidence: the allowlist word inside an `if`/`require`/`revert`/
+`assert`/modifier within 200 characters, or a `poolId ==`/`poolId !=`
+comparison. Re-scanning the current corpus moves one contract from
+`PERMISSIONLESS_ATTACHMENT` to suppressed (it compares `poolId != …`), and no
+contract gains a finding that had genuine gating evidence. `PoolIdLibrary.toId`
+alone no longer suppresses; the two edge cases are pinned in `tests/test_rules.py`.

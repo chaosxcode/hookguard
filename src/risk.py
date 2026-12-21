@@ -10,10 +10,10 @@ reproducible risk profile: capability x mutability x verifiability.
 It is deliberately NOT an audit. It flags where the ecosystem's risk is
 concentrated so scarce audit funding can be aimed at it.
 """
-import json, sys
+import json, os, sys
 from collections import Counter
 
-RAW = json.load(open('data/hooklist.json'))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Capability weights. Rationale, in order of how directly a bit lets a hook move
 # value that isn't its own:
@@ -82,35 +82,43 @@ def assess(e):
         'verified': bool(h.get('verifiedSource')), 'valueMoving': bool(delta_caps), 'critical': critical,
     }
 
-rows = [assess(e) for e in RAW]
-rows.sort(key=lambda r: -r['risk'])
-n = len(rows)
+def main():
+    RAW = json.load(open(os.path.join(ROOT, 'data', 'hooklist.json')))
+    rows = [assess(e) for e in RAW]
+    rows.sort(key=lambda r: -r['risk'])
+    n = len(rows)
 
-print(f"HookGuard — risk pass over {n} registered Uniswap v4 hooks\n" + "="*74)
-audited   = sum(r['audited'] for r in rows)
-verified  = sum(r['verified'] for r in rows)
-upgrade   = sum(r['upgradeable'] for r in rows)
-valmov    = sum(r['valueMoving'] for r in rows)
-crit      = sum(r['critical'] for r in rows)
-print(f"  published audit URL : {audited:4d} / {n}  ({audited/n:5.1%})")
-print(f"  verified source     : {verified:4d} / {n}  ({verified/n:5.1%})")
-print(f"  upgradeable         : {upgrade:4d} / {n}  ({upgrade/n:5.1%})")
-print(f"  value-moving (delta): {valmov:4d} / {n}  ({valmov/n:5.1%})")
-print(f"  CRITICAL combo      : {crit:4d} / {n}  ({crit/n:5.1%})   <- value-moving + upgradeable + unaudited")
+    print(f"HookGuard — risk pass over {n} registered Uniswap v4 hooks\n" + "="*74)
+    audited   = sum(r['audited'] for r in rows)
+    verified  = sum(r['verified'] for r in rows)
+    upgrade   = sum(r['upgradeable'] for r in rows)
+    valmov    = sum(r['valueMoving'] for r in rows)
+    crit      = sum(r['critical'] for r in rows)
+    print(f"  published audit URL : {audited:4d} / {n}  ({audited/n:5.1%})")
+    print(f"  verified source     : {verified:4d} / {n}  ({verified/n:5.1%})")
+    print(f"  upgradeable         : {upgrade:4d} / {n}  ({upgrade/n:5.1%})")
+    print(f"  value-moving (delta): {valmov:4d} / {n}  ({valmov/n:5.1%})")
+    print(f"  CRITICAL combo      : {crit:4d} / {n}  ({crit/n:5.1%})   <- value-moving + upgradeable + unaudited")
 
-print(f"\n  value-moving AND unaudited     : {sum(r['valueMoving'] and not r['audited'] for r in rows)}")
-print(f"  value-moving AND unverified    : {sum(r['valueMoving'] and not r['verified'] for r in rows)}")
+    print(f"\n  value-moving AND unaudited     : {sum(r['valueMoving'] and not r['audited'] for r in rows)}")
+    print(f"  value-moving AND unverified    : {sum(r['valueMoving'] and not r['verified'] for r in rows)}")
 
-print("\n  by chain (count / unaudited):")
-bych = Counter(r['chain'] for r in rows)
-for c, k in bych.most_common(8):
-    ua = sum(1 for r in rows if r['chain'] == c and not r['audited'])
-    print(f"    {str(c):<12} {k:4d}  unaudited {ua:4d} ({ua/k:5.1%})")
+    print("\n  by chain (count / unaudited):")
+    bych = Counter(r['chain'] for r in rows)
+    for c, k in bych.most_common(8):
+        ua = sum(1 for r in rows if r['chain'] == c and not r['audited'])
+        print(f"    {str(c):<12} {k:4d}  unaudited {ua:4d} ({ua/k:5.1%})")
 
-print("\n  TOP 12 BY RISK SCORE:")
-for r in rows[:12]:
-    tags = ','.join(t for t,_ in r['findings'] if t in ('CRITICAL_COMBO','VALUE_MOVING','UPGRADEABLE','UNVERIFIED_SOURCE'))
-    print(f"    {r['risk']:3d}  {r['name'][:30]:<30} {r['chain']:<9} {r['address'][:10]}…  {tags}")
+    print("\n  TOP 12 BY RISK SCORE:")
+    for r in rows[:12]:
+        tags = ','.join(t for t,_ in r['findings'] if t in ('CRITICAL_COMBO','VALUE_MOVING','UPGRADEABLE','UNVERIFIED_SOURCE'))
+        print(f"    {r['risk']:3d}  {r['name'][:30]:<30} {r['chain']:<9} {r['address'][:10]}…  {tags}")
 
-json.dump(rows, open('out/risk.json','w'), indent=1)
-print(f"\n  wrote out/risk.json ({n} hooks scored)")
+    os.makedirs(os.path.join(ROOT, 'out'), exist_ok=True)
+    with open(os.path.join(ROOT, 'out', 'risk.json'), 'w') as fh:
+        json.dump(rows, fh, indent=1)
+    print(f"\n  wrote out/risk.json ({n} hooks scored)")
+
+
+if __name__ == '__main__':
+    main()

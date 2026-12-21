@@ -58,7 +58,7 @@ Prefer zero-install? Scan right in the browser — code never leaves your tab:
 
 Starting a new hook project? Use [hookguard-example](https://github.com/chaosxcode/hookguard-example) — a minimal starter with HookGuard CI preinstalled, scanning clean by design.
 
-Auto-detects hook directories, prints findings with an itemized risk score,
+Auto-detects hook directories, prints findings with an itemized triage score,
 and writes a standalone HTML report. `--fail-on HIGH` exits non-zero for
 pipeline use.
 
@@ -87,6 +87,24 @@ September 2025 and shut down. Audit subsidies do not scale to 486 hooks.
 audit, not that none exists. That ambiguity is itself the gap — there is no
 machine-readable way for a router, LP, or integrator to tell a reviewed hook
 from an unreviewed one.
+
+### Which number is which
+
+Several counts appear across this README, the site and the status dashboard.
+They are different denominators, measured at different times by different
+scripts — not conflicting snapshots of one thing:
+
+| Number | What it counts |
+|---|---|
+| **551** | hooks in the current `hooklist` registry snapshot (all chains). The ecosystem-wide denominator. |
+| **486** | the registry size when the audit-subsidy argument was first measured. Kept where that measurement is quoted; it grew to 551 within a week. |
+| **315** | hook contracts in the local scanner corpus (verified source retrieved from Sourcify, deduplicated). The denominator for firing rates in `docs/precision.md`. |
+| **1,211** | distinct hook contracts seen by scanning every `Initialize` event in Unichain history — registry plus off-registry. |
+| **30 / 551** | registry hooks with an audit URL recorded. |
+
+The status dashboard tracks the latest registry snapshot; the corpus and
+census numbers only change when their scripts are re-run (`src/corpus.py`,
+`src/discover_unichain.py`).
 
 ## The registry is opt-in — so how much does it miss?
 
@@ -263,8 +281,22 @@ jobs:
 | `fail-on` | `HIGH` | Severity that fails the check: `HIGH`, `MEDIUM`, `LOW`, or `never`. |
 | `comment` | `true` | Maintain one PR comment, edited in place. Needs `pull-requests: write`. |
 | `json-out` | *(none)* | Write machine-readable results to this path. |
+| `sarif-out` | *(none)* | Write SARIF 2.1.0 to this path for GitHub code scanning (`github/codeql-action/upload-sarif`). |
 
 Outputs `high`, `total` and `contracts` for downstream steps.
+
+Uploading the SARIF puts HookGuard findings in the repository's Security tab:
+
+```yaml
+      - uses: chaosxcode/hookguard@v1
+        with:
+          fail-on: never
+          sarif-out: hookguard.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: hookguard.sarif
+```
 
 **On `fail-on`.** The default fails the check only on HIGH. HookGuard is a
 heuristic pattern scanner, so blocking a merge on a MEDIUM would be overreach —
@@ -279,6 +311,11 @@ does not fail because of it.
 
 Early. Heuristic, regex-based, deliberately biased toward precision over recall.
 Findings are starting points for review, not verdicts.
+
+Recent rule corrections (BaseHook overrides, modifier names, caller checks,
+pool-validation evidence) are recorded with their reasoning in
+[docs/precision.md](docs/precision.md#correction-inheriting-basehook-is-not-a-guard-2026-12-20).
+The CI entrypoint can emit SARIF for GitHub code scanning (`--sarif-out`).
 
 Where this is going: [docs/ROADMAP.md](docs/ROADMAP.md).
 
