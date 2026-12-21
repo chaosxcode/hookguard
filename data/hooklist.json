@@ -63699,6 +63699,41 @@
  },
  {
   "hook": {
+   "address": "0xba9d1f542e82289aa658049aaa8c575340d43de3",
+   "chain": "elysium",
+   "chainId": 99901,
+   "name": "nest AVR",
+   "description": "Dynamic fee hook for Nest's USDC/WHYPE pool on Elysium (tick spacing 10). Sets the LP fee on every swap from the pool's own price history to estimate and capture arbitrage value for LPs, and charges a configurable levy when fees are collected. Upgradeable UUPS proxy governed by an AccessManager that can pause swaps. A second pricing mode that reads a native reference price is in the code but not active in this implementation.",
+   "deployer": "0xfd931508b326fae6866ac3dc5e288b6387decb06",
+   "verifiedSource": false,
+   "auditUrl": ""
+  },
+  "flags": {
+   "beforeInitialize": true,
+   "afterInitialize": true,
+   "beforeAddLiquidity": true,
+   "afterAddLiquidity": true,
+   "beforeRemoveLiquidity": false,
+   "afterRemoveLiquidity": true,
+   "beforeSwap": true,
+   "afterSwap": true,
+   "beforeDonate": true,
+   "afterDonate": false,
+   "beforeSwapReturnsDelta": false,
+   "afterSwapReturnsDelta": false,
+   "afterAddLiquidityReturnsDelta": true,
+   "afterRemoveLiquidityReturnsDelta": true
+  },
+  "properties": {
+   "dynamicFee": true,
+   "upgradeable": true,
+   "requiresCustomSwapData": false,
+   "vanillaSwap": false,
+   "swapAccess": "governance"
+  }
+ },
+ {
+  "hook": {
    "address": "0x0000000aa232009084Bd71A5797d089AA4Edfad4",
    "chain": "ethereum",
    "chainId": 1,
@@ -137374,6 +137409,41 @@
  },
  {
   "hook": {
+   "address": "0x82b7181201efdde2a352ca5cb5f802a2b674c5c5",
+   "chain": "robinhood",
+   "chainId": 4663,
+   "name": "FairFlow-LF",
+   "description": "MEV-capture fee hook from lykos.finance. Charges a base fee of at most 0.2% on the output side (the owner can only lower it once a pool has traded), a one-time launch fee that starts at 5% and decays to 0 over 10 minutes, and a same-block surcharge of at most 1% when the price moves more than 50 ticks within a block. A guard captures sandwich surplus above the block-open price. Captured fees go 65% to LPs and the rest to a fixed treasury. Not upgradeable.",
+   "deployer": "",
+   "verifiedSource": true,
+   "auditUrl": ""
+  },
+  "flags": {
+   "beforeInitialize": false,
+   "afterInitialize": false,
+   "beforeAddLiquidity": false,
+   "afterAddLiquidity": true,
+   "beforeRemoveLiquidity": false,
+   "afterRemoveLiquidity": true,
+   "beforeSwap": true,
+   "afterSwap": true,
+   "beforeDonate": false,
+   "afterDonate": false,
+   "beforeSwapReturnsDelta": false,
+   "afterSwapReturnsDelta": true,
+   "afterAddLiquidityReturnsDelta": false,
+   "afterRemoveLiquidityReturnsDelta": true
+  },
+  "properties": {
+   "dynamicFee": false,
+   "upgradeable": false,
+   "requiresCustomSwapData": false,
+   "vanillaSwap": false,
+   "swapAccess": "none"
+  }
+ },
+ {
+  "hook": {
    "address": "0x833bbf11f2296faa4e6aa608257c4e28b15b2840",
    "chain": "robinhood",
    "chainId": 4663,
@@ -151129,6 +151199,41 @@
  },
  {
   "hook": {
+   "address": "0xd31c5bc9429f28cc8ed3ad7c6c9ffe8912c028c0",
+   "chain": "robinhood",
+   "chainId": 4663,
+   "name": "RoutingDynamicFeeHook",
+   "description": "Computes a dynamic LP fee as a base fee plus a volatility surcharge (derived from an on-chain price-history ring buffer) plus optional owner-scheduled event surcharges, all capped at a per-pool maximum (\u22641%) set once at initialization. Pool creation and liquidity provision are restricted to the owner and an allowlist respectively; swaps are permissionless and require no hookData.",
+   "deployer": "",
+   "verifiedSource": true,
+   "auditUrl": ""
+  },
+  "flags": {
+   "beforeInitialize": true,
+   "afterInitialize": false,
+   "beforeAddLiquidity": true,
+   "afterAddLiquidity": false,
+   "beforeRemoveLiquidity": false,
+   "afterRemoveLiquidity": false,
+   "beforeSwap": true,
+   "afterSwap": true,
+   "beforeDonate": false,
+   "afterDonate": false,
+   "beforeSwapReturnsDelta": false,
+   "afterSwapReturnsDelta": false,
+   "afterAddLiquidityReturnsDelta": false,
+   "afterRemoveLiquidityReturnsDelta": false
+  },
+  "properties": {
+   "dynamicFee": true,
+   "upgradeable": false,
+   "requiresCustomSwapData": false,
+   "vanillaSwap": false,
+   "swapAccess": "none"
+  }
+ },
+ {
+  "hook": {
    "address": "0xd331a1c4e97ccceba360768d76ed32cb03df0040",
    "chain": "robinhood",
    "chainId": 4663,
@@ -155838,6 +155943,41 @@
    "beforeSwap": true,
    "afterSwap": true,
    "beforeDonate": true,
+   "afterDonate": false,
+   "beforeSwapReturnsDelta": true,
+   "afterSwapReturnsDelta": true,
+   "afterAddLiquidityReturnsDelta": false,
+   "afterRemoveLiquidityReturnsDelta": false
+  },
+  "properties": {
+   "dynamicFee": false,
+   "upgradeable": false,
+   "requiresCustomSwapData": false,
+   "vanillaSwap": false,
+   "swapAccess": "none"
+  }
+ },
+ {
+  "hook": {
+   "address": "0xf01b8d7f55729231b403a38bafb73421ee2daacc",
+   "chain": "robinhood",
+   "chainId": 4663,
+   "name": "Tidewell Launch Hook",
+   "description": "Launchpad hook that takes trading fees always in the pair coin, with an anti-snipe fee starting at 50% at launch and decaying linearly to the normal fee (at most 0.90%) over 30 seconds. Only approved launch contracts can register and initialize pools, only the designated liquidity provider can add or remove liquidity, and pool parameters are immutable after registration.",
+   "deployer": "",
+   "verifiedSource": true,
+   "auditUrl": ""
+  },
+  "flags": {
+   "beforeInitialize": true,
+   "afterInitialize": false,
+   "beforeAddLiquidity": true,
+   "afterAddLiquidity": false,
+   "beforeRemoveLiquidity": true,
+   "afterRemoveLiquidity": false,
+   "beforeSwap": true,
+   "afterSwap": true,
+   "beforeDonate": false,
    "afterDonate": false,
    "beforeSwapReturnsDelta": true,
    "afterSwapReturnsDelta": true,
